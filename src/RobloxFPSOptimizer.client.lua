@@ -53,7 +53,7 @@ local Running, ScanRunning = true, false
 local LastSwitch = 0
 local Frames, Elapsed, GuiElapsed = 0, 0, 0
 local FpsSamples, FrameSamples = {}, {}
-local Queue, QueueHead = {}, 1
+local Queue, QueueHead, QueueTail = {}, 1, 0
 
 local function connect(signal, callback)
     local ok, connection = pcall(function() return signal:Connect(callback) end)
@@ -181,7 +181,8 @@ local function enqueue(obj, force)
     if not obj or Pending[obj] then return end
     if not force and Tracked[obj] then return end
     Pending[obj] = true
-    Queue[#Queue + 1] = obj
+    QueueTail += 1
+    Queue[QueueTail] = obj
 end
 
 local function enqueueTracked()
@@ -191,12 +192,14 @@ local function enqueueTracked()
 end
 
 local function compactQueue()
-    if QueueHead > 500 and QueueHead > #Queue / 2 then
+    if QueueHead > 500 and QueueHead > QueueTail / 2 then
         local fresh = {}
-        for i = QueueHead, #Queue do fresh[#fresh + 1] = Queue[i] end
-        Queue, QueueHead = fresh, 1
-    elseif QueueHead > #Queue then
-        Queue, QueueHead = {}, 1
+        for i = QueueHead, QueueTail do
+            fresh[#fresh + 1] = Queue[i]
+        end
+        Queue, QueueHead, QueueTail = fresh, 1, #fresh
+    elseif QueueHead > QueueTail then
+        Queue, QueueHead, QueueTail = {}, 1, 0
     end
 end
 
@@ -204,7 +207,7 @@ local function startWorker()
     if ScanRunning or not Running then return end
     ScanRunning = true
     task.spawn(function()
-        while Running and QueueHead <= #Queue do
+        while Running and QueueHead <= QueueTail do
             if not Config.Enabled then
                 task.wait(0.1)
             else
@@ -232,7 +235,7 @@ local function startWorker()
                     end
                     processed += 1
                 end
-                Data.Queue = math.max(0, #Queue - QueueHead + 1)
+                Data.Queue = math.max(0, QueueTail - QueueHead + 1)
                 compactQueue()
                 if processed == 0 then task.wait(0.05) else task.wait() end
             end
@@ -246,6 +249,7 @@ local function beginScan()
     if not Running or not Config.Enabled then return end
     enqueue(Workspace, false)
     enqueue(Lighting, false)
+    enqueueTracked()
     optimizeGlobalSettings()
     startWorker()
 end
