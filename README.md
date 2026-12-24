@@ -1,11 +1,26 @@
 # Roblox FPS Optimizer
 
+## V21 changes
+
+- Adds streaming-burst detection: when Roblox inserts many new instances in a short window, the optimizer enters a temporary low-work mode instead of processing the new region aggressively.
+- Reduces background work to 3 objects per batch during streaming bursts, and as few as 2 objects when frame time is already very high; yields between batches to prioritize rendering.
+- Pauses offscreen/occlusion culling during streaming bursts or heavy frame drops, and sharply reduces culling work under load.
+- Turns off raycast occlusion culling by default because repeated visibility raycasts can add CPU overhead on Android. Frustum/distance culling remains available.
+- Applies the lowest supported Roblox graphics-quality setting (QualityLevel 1) on startup, in addition to the optimizer's local visual reductions.
+- This is a best-effort client-side hitch reduction. It cannot prevent Roblox's own asset download, server streaming, shader compilation, or engine-side map loading stalls.
+
+
 ## V20 changes
 
 - Performs a bounded immediate optimization pass as soon as the script starts: up to 240 nearby BaseParts within 180 studs of the camera, plus supported descendants under those nearby parts.
 - Applies terrain and Lighting settings immediately, and performs cheap offscreen/distance checks during the startup pass without running a burst of occlusion raycasts.
 - Starts the incremental whole-world traversal afterward, skipping nearby objects already processed. The rest of the map is optimized in the background without requiring the player to walk around.
 - Uses a bounded overlap query instead of a synchronous full-map descendant scan to reduce startup freeze risk on large experiences.
+
+## V20 changes
+
+- Performs a bounded immediate optimization pass as soon as the script starts: up to 240 nearby BaseParts within 180 studs of the camera, plus supported descendants under those nearby parts.
+- Applies terrain and Lighting settings immediately, then scans the rest of the world incrementally.
 
 ## V19 changes
 
@@ -20,7 +35,7 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 
 ## Current version
 
-- Source: [src/RobloxFPSOptimizerV20.client.lua](src/RobloxFPSOptimizerV20.client.lua)
+- Source: [src/RobloxFPSOptimizerV21.client.lua](src/RobloxFPSOptimizerV21.client.lua)
 - Version: **V20 — immediate nearby optimization and background world scan**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
@@ -105,13 +120,13 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 Raw source:
 
 ```text
-https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV20.client.lua
+https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV21.client.lua
 ```
 
 Load command:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV20.client.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV21.client.lua"))()
 ```
 
 Run only in experiences where custom client scripts are permitted.
