@@ -138,7 +138,26 @@ local function optimizeObject(obj)
         end
     end
 
-    -- V17: suppress textures used by effects and image-based UI as well.\n    if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then\n        if Config.CleanVisuals then apply(obj, "ImageTransparency", 1) else restore(obj, "ImageTransparency") end\n    end\n    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then\n        if Config.CleanVisuals then apply(obj, "Texture", "") else restore(obj, "Texture") end\n    end\n\n    -- Stop currently playing skeletal animations. The periodic sweep below\n    -- catches tracks that game scripts restart after the first scan.\n    if obj:IsA("Animator") then\n        Animators[obj] = true\n        if Config.CleanVisuals then\n            pcall(function()\n                for _, track in ipairs(obj:GetPlayingAnimationTracks()) do track:Stop(0) end\n            end)\n        end\n    end\n\n    -- Maximum reversible visual-effect removal. Disable render-only effects,
+    -- V17: suppress textures used by effects and image-based UI as well.
+    if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        if Config.CleanVisuals then apply(obj, "ImageTransparency", 1) else restore(obj, "ImageTransparency") end
+    end
+    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+        if Config.CleanVisuals then apply(obj, "Texture", "") else restore(obj, "Texture") end
+    end
+
+    -- Stop currently playing skeletal animations. The periodic sweep below
+    -- catches tracks that game scripts restart after the first scan.
+    if obj:IsA("Animator") then
+        Animators[obj] = true
+        if Config.CleanVisuals then
+            pcall(function()
+                for _, track in ipairs(obj:GetPlayingAnimationTracks()) do track:Stop(0) end
+            end)
+        end
+    end
+
+    -- Maximum reversible visual-effect removal. Disable render-only effects,
     -- but never destroy instances or disable scripts/gameplay systems.
     local effect = obj:IsA("ParticleEmitter") or obj:IsA("Trail")
         or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire")
@@ -194,7 +213,19 @@ local function optimizeObject(obj)
         end
     end
 
-    if obj:IsA("Clouds") then\n        if Config.CleanVisuals and Config.ReduceMotion then apply(obj, "Enabled", false) else restore(obj, "Enabled") end\n    end\n\n    if obj:IsA("Atmosphere") then\n        if Config.CleanVisuals then\n            apply(obj, "Density", 0); apply(obj, "Haze", 0); apply(obj, "Glare", 0)\n        else\n            restore(obj, "Density"); restore(obj, "Haze"); restore(obj, "Glare")\n        end\n    end\n\n    -- Stop decorative video playback; this does not affect game scripts or audio.
+    if obj:IsA("Clouds") then
+        if Config.CleanVisuals and Config.ReduceMotion then apply(obj, "Enabled", false) else restore(obj, "Enabled") end
+    end
+
+    if obj:IsA("Atmosphere") then
+        if Config.CleanVisuals then
+            apply(obj, "Density", 0); apply(obj, "Haze", 0); apply(obj, "Glare", 0)
+        else
+            restore(obj, "Density"); restore(obj, "Haze"); restore(obj, "Glare")
+        end
+    end
+
+    -- Stop decorative video playback; this does not affect game scripts or audio.
     if obj:IsA("VideoFrame") then
         if Config.ReduceMotion and Config.CleanVisuals then
             apply(obj, "Playing", false)
@@ -399,7 +430,23 @@ local function percentile95(values)
     return sorted[math.max(1, math.ceil(#sorted * 0.95))]
 end
 
-connect(RunService.Heartbeat, function(dt)\n    if not Running or not Config.Enabled or not Config.CleanVisuals then return end\n    AnimationSweepElapsed += dt\n    if AnimationSweepElapsed < 0.75 then return end\n    AnimationSweepElapsed = 0\n    for animator in pairs(Animators) do\n        if animator and animator.Parent then\n            pcall(function()\n                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do track:Stop(0) end\n            end)\n        else\n            Animators[animator] = nil\n        end\n    end\nend)\n\nconnect(RunService.RenderStepped, function(dt)
+connect(RunService.Heartbeat, function(dt)
+    if not Running or not Config.Enabled or not Config.CleanVisuals then return end
+    AnimationSweepElapsed += dt
+    if AnimationSweepElapsed < 0.75 then return end
+    AnimationSweepElapsed = 0
+    for animator in pairs(Animators) do
+        if animator and animator.Parent then
+            pcall(function()
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do track:Stop(0) end
+            end)
+        else
+            Animators[animator] = nil
+        end
+    end
+end)
+
+connect(RunService.RenderStepped, function(dt)
     if not Running then return end
     Frames += 1
     Elapsed += dt
