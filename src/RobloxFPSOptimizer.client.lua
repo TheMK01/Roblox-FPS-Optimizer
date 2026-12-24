@@ -7,6 +7,7 @@ local VERSION = "V12"
 local CLEANUP_KEY = "_G.FPS_V12_CLEANUP"
 
 if _G.FPS_V12_CLEANUP then pcall(_G.FPS_V12_CLEANUP) end
+if _G.FPS_V11_CLEANUP then pcall(_G.FPS_V11_CLEANUP) end
 -- Clean up a previous V10 session when upgrading in-place.
 if _G.FPS_V10_CLEANUP then pcall(_G.FPS_V10_CLEANUP) end
 
