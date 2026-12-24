@@ -330,8 +330,10 @@ end
 
 local function beginScan()
     if not Running or not Config.Enabled then return end
-    enqueue(Workspace, false)
-    enqueue(Lighting, false)
+    -- Workspace and Lighting are service roots with no Parent. Queue their
+    -- children directly; the old root enqueue was discarded by the worker.
+    for _, obj in ipairs(Workspace:GetChildren()) do enqueue(obj, false) end
+    for _, obj in ipairs(Lighting:GetChildren()) do enqueue(obj, false) end
     enqueueTracked()
     optimizeGlobalSettings()
     startWorker()
