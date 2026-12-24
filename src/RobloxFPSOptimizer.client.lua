@@ -1,11 +1,14 @@
--- ROBLOX FPS OPTIMIZER V10
--- DELTA / ANDROID CLIENT-SIDE VISUAL OPTIMIZER
--- V10: smaller scan batches to reduce optimization-time frame spikes.
--- Local visual changes only. No server, network, or hardware overclocking.
+-- ROBLOX FPS OPTIMIZER V11
+-- ANDROID / DELTA CLIENT-SIDE VISUAL OPTIMIZER
+-- V11: incremental traversal, bounded scan work, improved telemetry and cleanup.
+-- Local visual changes only. No server manipulation, network changes, or overclocking.
 
-if _G.FPS_V10_CLEANUP then
-    pcall(_G.FPS_V10_CLEANUP)
-end
+local VERSION = "V11"
+local CLEANUP_KEY = "_G.FPS_V11_CLEANUP"
+
+if _G.FPS_V11_CLEANUP then pcall(_G.FPS_V11_CLEANUP) end
+-- Clean up a previous V10 session when upgrading in-place.
+if _G.FPS_V10_CLEANUP then pcall(_G.FPS_V10_CLEANUP) end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -15,11 +18,7 @@ local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 
 local Player = Players.LocalPlayer
-if not Player then
-    warn("[FPS V10] LocalPlayer unavailable.")
-    return
-end
-
+if not Player then warn("[FPS V11] LocalPlayer unavailable."); return end
 local PlayerGui = Player:WaitForChild("PlayerGui")
 
 local Config = {
@@ -28,8 +27,9 @@ local Config = {
     LowFPS = 30,
     TargetFPS = 50,
     SampleInterval = 1,
-    Cooldown = 6,
-    BatchSize = 60,
+    Cooldown = 8,
+    BatchSize = 35,
+    BatchBudget = 0.003,
     Shadows = true,
     Particles = true,
     PostEffects = true,
@@ -40,30 +40,23 @@ local Config = {
 }
 
 local Data = {
-    FPS = 0,
-    AverageFPS = 0,
-    FrameTime = 0,
-    Memory = -1,
-    Ping = -1,
-    Mode = "EXTREME",
-    Status = "STARTING",
-    Changed = 0,
-    Scanned = 0
+    FPS = 0, AverageFPS = 0, FrameTime = 0, AverageFrameTime = 0,
+    P95FrameTime = 0, Memory = -1, Ping = -1, Mode = "EXTREME",
+    Status = "STARTING", Changed = 0, Scanned = 0, Queue = 0
 }
 
 local Original = setmetatable({}, {__mode = "k"})
 local Tracked = setmetatable({}, {__mode = "k"})
+local Pending = setmetatable({}, {__mode = "k"})
 local Connections = {}
-local Running = true
-local ScanRunning = false
+local Running, ScanRunning = true, false
 local LastSwitch = 0
 local Frames, Elapsed, GuiElapsed = 0, 0, 0
-local Samples = {}
+local FpsSamples, FrameSamples = {}, {}
+local Queue, QueueHead = {}, 1
 
 local function connect(signal, callback)
-    local ok, connection = pcall(function()
-        return signal:Connect(callback)
-    end)
+    local ok, connection = pcall(function() return signal:Connect(callback) end)
     if ok and connection then
         table.insert(Connections, connection)
         return connection
@@ -72,46 +65,32 @@ local function connect(signal, callback)
 end
 
 local function save(obj, property)
-    Original[obj] = Original[obj] or {}
-    if Original[obj][property] == nil then
-        local ok, value = pcall(function()
-            return obj[property]
-        end)
-        if ok then
-            Original[obj][property] = value
-        end
+    local values = Original[obj]
+    if not values then values = {}; Original[obj] = values end
+    if values[property] == nil then
+        local ok, value = pcall(function() return obj[property] end)
+        if ok then values[property] = value end
     end
 end
 
 local function apply(obj, property, value)
-    local ok, current = pcall(function()
-        return obj[property]
-    end)
+    local ok, current = pcall(function() return obj[property] end)
     if not ok or current == value then return end
-
     save(obj, property)
-    local changed = pcall(function()
-        obj[property] = value
-    end)
-    if changed then
-        Data.Changed += 1
-    end
+    local success = pcall(function() obj[property] = value end)
+    if success then Data.Changed += 1 end
 end
 
 local function restore(obj, property)
     local values = Original[obj]
     if not values or values[property] == nil then return end
-    pcall(function()
-        obj[property] = values[property]
-    end)
+    pcall(function() obj[property] = values[property] end)
 end
 
 local function restoreAll()
     for obj, properties in pairs(Original) do
         for property, value in pairs(properties) do
-            pcall(function()
-                obj[property] = value
-            end)
+            pcall(function() obj[property] = value end)
         end
     end
     Original = setmetatable({}, {__mode = "k"})
@@ -119,8 +98,7 @@ local function restoreAll()
 end
 
 local function optimizeObject(obj)
-    if not Config.Enabled or not obj then return end
-    Tracked[obj] = true
+    if not Config.Enabled or not obj or not obj.Parent then return end
     local tier = Config.GraphicsLevel
 
     if obj:IsA("BasePart") then
@@ -141,21 +119,15 @@ local function optimizeObject(obj)
 
     if obj:IsA("MeshPart") then
         if tier == 1 then
-            pcall(function()
-                apply(obj, "RenderFidelity", Enum.RenderFidelity.Performance)
-            end)
+            apply(obj, "RenderFidelity", Enum.RenderFidelity.Performance)
         else
             restore(obj, "RenderFidelity")
         end
     end
 
-    local effect = obj:IsA("ParticleEmitter")
-        or obj:IsA("Trail")
-        or obj:IsA("Beam")
-        or obj:IsA("Smoke")
-        or obj:IsA("Fire")
+    local effect = obj:IsA("ParticleEmitter") or obj:IsA("Trail")
+        or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire")
         or obj:IsA("Sparkles")
-
     if effect then
         if Config.Particles and tier == 1 then
             apply(obj, "Enabled", false)
@@ -181,17 +153,12 @@ local function optimizeObject(obj)
     end
 end
 
-local function optimizeLighting()
+local function optimizeGlobalSettings()
     if not Config.Enabled then return end
-
     if Config.Shadows and Config.GraphicsLevel <= 2 then
         apply(Lighting, "GlobalShadows", false)
     else
         restore(Lighting, "GlobalShadows")
-    end
-
-    for _, obj in ipairs(Lighting:GetDescendants()) do
-        optimizeObject(obj)
     end
 
     local terrain = Workspace:FindFirstChildOfClass("Terrain")
@@ -210,45 +177,87 @@ local function optimizeLighting()
     end
 end
 
-local function scanWorld()
-    if ScanRunning or not Config.Enabled or not Running then return end
+local function enqueue(obj, force)
+    if not obj or Pending[obj] then return end
+    if not force and Tracked[obj] then return end
+    Pending[obj] = true
+    Queue[#Queue + 1] = obj
+end
+
+local function enqueueTracked()
+    for obj in pairs(Tracked) do
+        if obj and obj.Parent then enqueue(obj, true) end
+    end
+end
+
+local function compactQueue()
+    if QueueHead > 500 and QueueHead > #Queue / 2 then
+        local fresh = {}
+        for i = QueueHead, #Queue do fresh[#fresh + 1] = Queue[i] end
+        Queue, QueueHead = fresh, 1
+    elseif QueueHead > #Queue then
+        Queue, QueueHead = {}, 1
+    end
+end
+
+local function startWorker()
+    if ScanRunning or not Running then return end
     ScanRunning = true
-
     task.spawn(function()
-        local ok, err = pcall(function()
-            local objects = Workspace:GetDescendants()
-            local index = 1
-            while index <= #objects and Config.Enabled and Running do
-                local finish = math.min(index + Config.BatchSize - 1, #objects)
-                for i = index, finish do
-                    optimizeObject(objects[i])
-                    Data.Scanned += 1
-                end
-                index = finish + 1
-                task.wait(0.03)
-            end
-            if Config.Enabled and Running then
-                optimizeLighting()
-            end
-        end)
+        while Running and QueueHead <= #Queue do
+            if not Config.Enabled then
+                task.wait(0.1)
+            else
+                local started = os.clock()
+                local processed = 0
+                while QueueHead <= #Queue
+                    and processed < Config.BatchSize
+                    and (os.clock() - started) < Config.BatchBudget do
+                    local obj = Queue[QueueHead]
+                    Queue[QueueHead] = nil
+                    QueueHead += 1
+                    Pending[obj] = nil
 
-        if not ok then
-            warn("[FPS V10] Scan warning: " .. tostring(err))
+                    if obj and obj.Parent then
+                        local ok, err = pcall(function()
+                            optimizeObject(obj)
+                            Tracked[obj] = true
+                            local children = obj:GetChildren()
+                            for i = 1, #children do enqueue(children[i], false) end
+                        end)
+                        if not ok then
+                            -- A single unsupported object must not abort the scan.
+                        end
+                        Data.Scanned += 1
+                    end
+                    processed += 1
+                end
+                Data.Queue = math.max(0, #Queue - QueueHead + 1)
+                compactQueue()
+                if processed == 0 then task.wait(0.05) else task.wait() end
+            end
         end
         ScanRunning = false
+        Data.Queue = 0
     end)
 end
 
+local function beginScan()
+    if not Running or not Config.Enabled then return end
+    enqueue(Workspace, false)
+    enqueue(Lighting, false)
+    optimizeGlobalSettings()
+    startWorker()
+end
+
 connect(Workspace.DescendantAdded, function(obj)
-    optimizeObject(obj)
+    if Config.Enabled then enqueue(obj, false); startWorker() end
 end)
-
 connect(Lighting.DescendantAdded, function(obj)
-    optimizeObject(obj)
+    if Config.Enabled then enqueue(obj, false); startWorker() end
 end)
 
-local QualityService
-local OriginalQuality
+local QualityService, OriginalQuality
 pcall(function()
     QualityService = UserSettings():GetService("UserGameSettings")
     OriginalQuality = QualityService.SavedQualityLevel
@@ -264,36 +273,41 @@ end
 
 local function setTier(tier)
     if not Config.Enabled then return end
-    tier = math.clamp(tier, 1, 3)
+    tier = math.clamp(math.floor(tier), 1, 3)
     Config.GraphicsLevel = tier
-
-    local names = {[1] = "EXTREME", [2] = "BALANCED", [3] = "QUALITY"}
-    Data.Mode = names[tier]
+    Data.Mode = ({[1] = "EXTREME", [2] = "BALANCED", [3] = "QUALITY"})[tier]
     setQuality(tier)
-
-    for obj in pairs(Tracked) do
-        if obj and obj.Parent then
-            optimizeObject(obj)
-        end
-    end
-    optimizeLighting()
-    scanWorld()
+    optimizeGlobalSettings()
+    enqueueTracked()
+    startWorker()
 end
 
 local function getMemory()
-    local ok, result = pcall(function()
-        return Stats:GetTotalMemoryUsageMb()
-    end)
-    if ok and type(result) == "number" then return result end
+    local ok, value = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
+    if ok and type(value) == "number" then return value end
     return -1
 end
 
 local function getPing()
-    local ok, result = pcall(function()
+    local ok, value = pcall(function()
         return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
     end)
-    if ok and type(result) == "number" then return result end
+    if ok and type(value) == "number" then return value end
     return -1
+end
+
+local function average(values)
+    if #values == 0 then return 0 end
+    local sum = 0
+    for i = 1, #values do sum += values[i] end
+    return sum / #values
+end
+
+local function percentile95(values)
+    if #values == 0 then return 0 end
+    local sorted = table.clone(values)
+    table.sort(sorted)
+    return sorted[math.max(1, math.ceil(#sorted * 0.95))]
 end
 
 connect(RunService.RenderStepped, function(dt)
@@ -301,36 +315,32 @@ connect(RunService.RenderStepped, function(dt)
     Frames += 1
     Elapsed += dt
     Data.FrameTime = dt * 1000
+    FrameSamples[#FrameSamples + 1] = Data.FrameTime
+    if #FrameSamples > 60 then table.remove(FrameSamples, 1) end
 
     if Elapsed >= Config.SampleInterval then
-        Data.FPS = math.floor(Frames / Elapsed)
-        table.insert(Samples, Data.FPS)
-        if #Samples > 5 then table.remove(Samples, 1) end
-
-        local total = 0
-        for _, value in ipairs(Samples) do total += value end
-        Data.AverageFPS = math.floor(total / #Samples)
+        Data.FPS = math.floor(Frames / Elapsed + 0.5)
+        FpsSamples[#FpsSamples + 1] = Data.FPS
+        if #FpsSamples > 10 then table.remove(FpsSamples, 1) end
+        Data.AverageFPS = math.floor(average(FpsSamples) + 0.5)
+        Data.AverageFrameTime = average(FrameSamples)
+        Data.P95FrameTime = percentile95(FrameSamples)
         Frames, Elapsed = 0, 0
-        Data.Memory = getMemory()
-        Data.Ping = getPing()
+        Data.Memory, Data.Ping = getMemory(), getPing()
 
-        -- Auto mode only lowers visual load when FPS is poor.
-        -- It does not automatically raise quality and cause FPS oscillation.
         if Config.Enabled and Config.Auto then
             local now = os.clock()
             if now - LastSwitch >= Config.Cooldown then
                 if Data.AverageFPS < Config.LowFPS and Config.GraphicsLevel ~= 1 then
-                    setTier(1)
-                    LastSwitch = now
+                    setTier(1); LastSwitch = now
                 elseif Data.AverageFPS < Config.TargetFPS and Config.GraphicsLevel == 3 then
-                    setTier(2)
-                    LastSwitch = now
+                    setTier(2); LastSwitch = now
                 end
             end
         end
 
-        if Data.AverageFPS < 25 then
-            Data.Status = "LOW FPS"
+        if Data.AverageFPS < 25 or Data.P95FrameTime > 50 then
+            Data.Status = "HIGH FRAME DROPS"
         elseif Data.AverageFPS < 45 then
             Data.Status = "MODERATE"
         else
@@ -339,67 +349,83 @@ connect(RunService.RenderStepped, function(dt)
     end
 end)
 
-local old = PlayerGui:FindFirstChild("FPS_V10_GUI")
-if old then old:Destroy() end
-
+local oldGui = PlayerGui:FindFirstChild("FPS_V11_GUI")
+if oldGui then oldGui:Destroy() end
 local GUI = Instance.new("ScreenGui")
-GUI.Name = "FPS_V10_GUI"
+GUI.Name = "FPS_V11_GUI"
 GUI.ResetOnSpawn = false
 GUI.DisplayOrder = 999
+GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 GUI.Parent = PlayerGui
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.fromOffset(286, 390)
-Main.Position = UDim2.new(0, 12, 0.25, 0)
+Main.Size = UDim2.fromOffset(300, 430)
+Main.Position = UDim2.new(0, 12, 0.2, 0)
 Main.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
 Main.BorderSizePixel = 0
 Main.Active = true
 Main.Parent = GUI
 Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
 
-local function makeLabel(text, y, height)
+local UIScale = Instance.new("UIScale")
+UIScale.Parent = Main
+local function updateScale()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    local width = camera.ViewportSize.X
+    UIScale.Scale = math.clamp(width / 390, 0.78, 1)
+end
+updateScale()
+if Workspace.CurrentCamera then
+    connect(Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), updateScale)
+end
+
+local function makeLabel(text, y, height, size)
     local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -20, 0, height or 24)
+    label.Size = UDim2.new(1, -20, 0, height or 22)
     label.Position = UDim2.fromOffset(10, y)
     label.BackgroundTransparency = 1
     label.TextColor3 = Color3.new(1, 1, 1)
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.Font = Enum.Font.GothamBold
-    label.TextSize = 12
+    label.TextSize = size or 12
     label.Text = text
     label.Parent = Main
     return label
 end
 
-makeLabel("ROBLOX FPS OPTIMIZER V10", 8, 28)
-local FPSLabel = makeLabel("FPS: --", 40)
-local AverageLabel = makeLabel("AVG FPS: --", 64)
-local FrameLabel = makeLabel("FRAME TIME: --", 88)
-local MemoryLabel = makeLabel("MEMORY: --", 112)
-local PingLabel = makeLabel("PING: --", 136)
-local ModeLabel = makeLabel("MODE: EXTREME", 160)
-local StatusLabel = makeLabel("STATUS: STARTING", 184)
-local ChangesLabel = makeLabel("APPLIED CHANGES: 0", 208)
-local ScanLabel = makeLabel("SCANNED OBJECTS: 0", 232)
+local Header = makeLabel("ROBLOX FPS OPTIMIZER V11  [DRAG]", 8, 28, 13)
+local FPSLabel = makeLabel("FPS: --", 42)
+local AverageLabel = makeLabel("AVG FPS: --", 65)
+local FrameLabel = makeLabel("FRAME: -- | AVG: --", 88)
+local P95Label = makeLabel("P95 FRAME: --", 111)
+local MemoryLabel = makeLabel("MEMORY: --", 134)
+local PingLabel = makeLabel("PING: --", 157)
+local ModeLabel = makeLabel("MODE: EXTREME", 180)
+local StatusLabel = makeLabel("STATUS: STARTING", 203)
+local ChangesLabel = makeLabel("APPLIED CHANGES: 0", 226)
+local ScanLabel = makeLabel("SCANNED: 0 | QUEUE: 0", 249)
 
 local function makeButton(text, y, color)
     local button = Instance.new("TextButton")
-    button.Size = UDim2.new(1, -20, 0, 31)
+    button.Size = UDim2.new(1, -20, 0, 34)
     button.Position = UDim2.fromOffset(10, y)
     button.BackgroundColor3 = color
     button.TextColor3 = Color3.new(1, 1, 1)
     button.Font = Enum.Font.GothamBold
-    button.TextSize = 12
+    button.TextSize = 13
     button.Text = text
+    button.AutoButtonColor = true
     button.Parent = Main
-    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
+    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
     return button
 end
 
-local BoostButton = makeButton("BOOST: ON", 263, Color3.fromRGB(25, 145, 85))
-local AutoButton = makeButton("AUTO: ON", 300, Color3.fromRGB(45, 95, 165))
-local ModeButton = makeButton("CHANGE GRAPHICS MODE", 337, Color3.fromRGB(95, 80, 160))
+local BoostButton = makeButton("BOOST: ON", 280, Color3.fromRGB(25, 145, 85))
+local AutoButton = makeButton("AUTO: ON", 320, Color3.fromRGB(45, 95, 165))
+local ModeButton = makeButton("CHANGE GRAPHICS MODE", 360, Color3.fromRGB(95, 80, 160))
+local RestoreButton = makeButton("RESTORE VISUAL SETTINGS", 400, Color3.fromRGB(125, 75, 55))
 
 connect(BoostButton.Activated, function()
     Config.Enabled = not Config.Enabled
@@ -407,13 +433,11 @@ connect(BoostButton.Activated, function()
         BoostButton.Text = "BOOST: ON"
         BoostButton.BackgroundColor3 = Color3.fromRGB(25, 145, 85)
         Data.Status = "OPTIMIZING"
-        scanWorld()
+        beginScan()
     else
         restoreAll()
         if QualityService and OriginalQuality then
-            pcall(function()
-                QualityService.SavedQualityLevel = OriginalQuality
-            end)
+            pcall(function() QualityService.SavedQualityLevel = OriginalQuality end)
         end
         BoostButton.Text = "BOOST: OFF"
         BoostButton.BackgroundColor3 = Color3.fromRGB(165, 50, 50)
@@ -425,43 +449,50 @@ connect(AutoButton.Activated, function()
     Config.Auto = not Config.Auto
     AutoButton.Text = Config.Auto and "AUTO: ON" or "AUTO: OFF"
     AutoButton.BackgroundColor3 = Config.Auto
-        and Color3.fromRGB(45, 95, 165)
-        or Color3.fromRGB(90, 90, 90)
+        and Color3.fromRGB(45, 95, 165) or Color3.fromRGB(90, 90, 90)
 end)
 
 connect(ModeButton.Activated, function()
     Config.Auto = false
     AutoButton.Text = "AUTO: OFF"
     AutoButton.BackgroundColor3 = Color3.fromRGB(90, 90, 90)
-    if Config.Enabled then
-        setTier(Config.GraphicsLevel % 3 + 1)
+    if Config.Enabled then setTier(Config.GraphicsLevel % 3 + 1) end
+end)
+
+connect(RestoreButton.Activated, function()
+    restoreAll()
+    if QualityService and OriginalQuality then
+        pcall(function() QualityService.SavedQualityLevel = OriginalQuality end)
     end
+    Config.Enabled = false
+    BoostButton.Text = "BOOST: OFF"
+    BoostButton.BackgroundColor3 = Color3.fromRGB(165, 50, 50)
+    Data.Status = "RESTORED"
 end)
 
 connect(RunService.Heartbeat, function(dt)
     GuiElapsed += dt
-    if GuiElapsed < 0.5 then return end
+    if GuiElapsed < 0.35 then return end
     GuiElapsed = 0
     if not GUI.Parent then return end
-
     FPSLabel.Text = "FPS: " .. tostring(Data.FPS)
     AverageLabel.Text = "AVG FPS: " .. tostring(Data.AverageFPS)
-    FrameLabel.Text = string.format("FRAME TIME: %.1f ms", Data.FrameTime)
+    FrameLabel.Text = string.format("FRAME: %.1f | AVG: %.1f ms",
+        Data.FrameTime, Data.AverageFrameTime)
+    P95Label.Text = string.format("P95 FRAME: %.1f ms", Data.P95FrameTime)
     MemoryLabel.Text = Data.Memory >= 0
-        and string.format("MEMORY: %.1f MB", Data.Memory)
-        or "MEMORY: N/A"
+        and string.format("MEMORY: %.1f MB", Data.Memory) or "MEMORY: N/A"
     PingLabel.Text = Data.Ping >= 0
-        and string.format("PING: %.0f ms", Data.Ping)
-        or "PING: N/A"
+        and string.format("PING: %.0f ms", Data.Ping) or "PING: N/A"
     ModeLabel.Text = "MODE: " .. Data.Mode
     StatusLabel.Text = "STATUS: " .. Data.Status
     ChangesLabel.Text = "APPLIED CHANGES: " .. tostring(Data.Changed)
-    ScanLabel.Text = "SCANNED OBJECTS: " .. tostring(Data.Scanned)
+    ScanLabel.Text = string.format("SCANNED: %d | QUEUE: %d", Data.Scanned, Data.Queue)
 end)
 
-local dragging = false
-local dragStart, startPosition
-connect(Main.InputBegan, function(input)
+-- Drag from the title area only so touch input on buttons remains reliable.
+local dragging, dragStart, startPosition = false, nil, nil
+connect(Header.InputBegan, function(input)
     if input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseButton1 then
         dragging = true
@@ -469,18 +500,15 @@ connect(Main.InputBegan, function(input)
         startPosition = Main.Position
     end
 end)
-
 connect(UserInputService.InputChanged, function(input)
     if dragging and (input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseMovement) then
         local delta = input.Position - dragStart
-        Main.Position = UDim2.new(
-            startPosition.X.Scale, startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
-        )
+        Main.Position = UDim2.new(startPosition.X.Scale,
+            startPosition.X.Offset + delta.X, startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y)
     end
 end)
-
 connect(UserInputService.InputEnded, function(input)
     if input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -493,35 +521,25 @@ local function cleanup()
     Running = false
     Config.Enabled = false
     restoreAll()
-
     if QualityService and OriginalQuality then
-        pcall(function()
-            QualityService.SavedQualityLevel = OriginalQuality
-        end)
+        pcall(function() QualityService.SavedQualityLevel = OriginalQuality end)
     end
-
     for _, connection in ipairs(Connections) do
         pcall(function() connection:Disconnect() end)
     end
     Connections = {}
-
-    if GUI and GUI.Parent then
-        GUI:Destroy()
-    end
-    if _G.FPS_V10_CLEANUP == cleanup then
-        _G.FPS_V10_CLEANUP = nil
-    end
+    if GUI and GUI.Parent then GUI:Destroy() end
+    if _G.FPS_V11_CLEANUP == cleanup then _G.FPS_V11_CLEANUP = nil end
 end
 
-_G.FPS_V10_CLEANUP = cleanup
+_G.FPS_V11_CLEANUP = cleanup
 connect(GUI.Destroying, cleanup)
-
 Data.Status = "OPTIMIZING"
-scanWorld()
+beginScan()
 
 print("================================")
-print(" ROBLOX FPS OPTIMIZER V10")
-print(" DELTA / ANDROID CLIENT")
-print(" LOCAL VISUAL OPTIMIZATION")
+print(" ROBLOX FPS OPTIMIZER V11")
+print(" ANDROID / DELTA CLIENT")
+print(" INCREMENTAL SCAN ENGINE")
 print(" INITIALIZED")
 print("================================")
