@@ -5,13 +5,13 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 ## Current version
 
 - Source: [src/RobloxFPSOptimizer.client.lua](src/RobloxFPSOptimizer.client.lua)
-- Version: **V11 — Android / Delta-oriented client-side optimizer**
+- Version: **V12 — Android / Delta-oriented client-side optimizer**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
 
-## V11 changes
+## V12 changes
 
-- Replaces the full `Workspace:GetDescendants()` snapshot with incremental tree traversal using `GetChildren()`.
+- Adds a **CLEAN VISUALS** switch that aggressively hides cosmetic clutter locally: particles, trails, beams, smoke, fire, sparkles, post-processing effects, decals, and textures.\n- Cosmetic changes are reversible: the script records original properties and restores them when cleaning is switched off or Restore is pressed.\n- Does not destroy map parts, terrain, character parts, tools, prompts, scripts, or gameplay objects. This avoids breaking game mechanics and other players.\n- Replaces the full `Workspace:GetDescendants()` snapshot with incremental tree traversal using `GetChildren()`.
 - Processes a bounded number of objects per batch and yields between batches to reduce scan-related frame spikes.
 - Queues newly added Workspace and Lighting descendants rather than processing them immediately in the event callback.
 - Avoids rescanning all Lighting descendants every time graphics mode changes.
@@ -21,7 +21,7 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 - Adds queue depth and scanned-object counters to help diagnose optimization progress.
 - Keeps EXTREME / BALANCED / QUALITY modes, adaptive mode, shadows, particles, post effects, materials, textures, terrain settings, and local graphics-quality adjustment.
 - Adds a dedicated restore button and cleanup of connections, GUI, local visual properties, and graphics quality.
-- Makes the panel scale for narrower screens and limits dragging to the title area to avoid interfering with touch controls.
+- Makes the panel scale for narrower screens and limits dragging to the title area to avoid interfering with touch controls.\n- Adds a dedicated Clean Visuals toggle to switch cosmetic cleanup on and off without disabling the whole optimizer.
 
 ## Run with Delta
 
@@ -54,11 +54,11 @@ Statistics can be unavailable or behave differently across Roblox versions and e
 
 This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
 
-V11 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
 Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. This version has not been represented as device-tested.
 
-Changing materials, textures, particles, shadows, and post effects changes local visuals. Use **BOOST: OFF** or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
+Cleaning visuals hides cosmetic effects and textures locally; it does not permanently delete game content from Roblox servers. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
 
 ## Safety
 
