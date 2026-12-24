@@ -1,42 +1,41 @@
 # Roblox FPS Optimizer
 
-Client-side Luau performance-tuning script intended for Roblox on Android.
+Client-side Luau visual optimizer intended for Roblox on Android.
 
 ## Current version
 
-- Source: src/RobloxFPSOptimizer.client.lua
-- Version: V8 — Android Extreme Engine
-- Target: Android; Delta executor compatibility is not guaranteed.
+- Source: [src/RobloxFPSOptimizer.client.lua](src/RobloxFPSOptimizer.client.lua)
+- Version: V9 — Delta / Android client-side optimizer
+- Target: Android; compatibility with third-party executors is not guaranteed.
 
-## Features
+## V9 features
 
-- FPS, average FPS, frame-time, memory, and ping display where supported.
-- Adaptive graphics tiers based on measured average FPS.
-- Batched Workspace descendant scanning.
-- Optional reduction of client-side shadows, particles, trails, beams, and post effects.
-- On-screen boost, automatic-mode, and manual-tier controls.
-- Attempts to restore modified visual properties during disable/cleanup.
+- Live FPS, average FPS, frame-time, memory, and ping display where supported.
+- Adaptive mode that reduces visual load when measured FPS is low.
+- Manual EXTREME / BALANCED / QUALITY tiers.
+- Batched Workspace scanning to reduce startup spikes.
+- Optional client-side reduction of shadows, particles, trails, beams, post effects, textures, and material detail.
+- Terrain decoration and water-effect reductions where the corresponding properties are supported.
+- Applied-change and scanned-object counters to show whether optimization settings took effect.
+- Mobile-friendly panel with boost, auto, and graphics-mode controls.
+- Cleanup routine that attempts to restore modified local visual properties.
 
-## Installation
+## Run with Delta
 
-1. Open src/RobloxFPSOptimizer.client.lua.
-2. Copy the script contents.
-3. Run it only in an experience where custom client scripts are permitted.
-4. Check the in-game panel and console for errors.
+If you choose to use a third-party executor, the raw source URL is:
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizer.client.lua"))()
+```
+
+Run only in experiences where custom client scripts are permitted.
 
 ## Limitations
 
-This is a client-side visual optimizer. It cannot directly improve server performance, fix network routing, control Android CPU/GPU clocks or device temperature, or guarantee a particular FPS. Some Roblox statistics and graphics-quality APIs may be unavailable or change over time.
+This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. The script uses protected property access for optional settings, but this is not a guarantee of executor compatibility.
 
-## Known issues in this V8 source
-
-- The manual mode button is positioned at the panel's lower edge and may be clipped.
-- Some GUI event connections are not registered with the cleanup connection manager.
-- PowerSaver is reserved but has no implemented behavior.
-- Re-enabling boost does not immediately reapply every previously changed setting until scanning runs.
-
-This repository preserves the submitted V8 source as-is. These issues can be addressed in a subsequent maintenance version.
+Reducing textures and material detail can noticeably change the game's appearance. Turn Boost off to attempt to restore the original local visual properties.
 
 ## Safety
 
-Delta is an unofficial third-party executor. Use it at your own risk and consider its security and account-policy implications. Do not use scripts to bypass anti-cheat or interfere with other users.
+Delta is an unofficial third-party executor. Use it at your own risk and consider Roblox's rules and account-policy implications. This project does not provide anti-cheat bypasses or server-side exploits.
