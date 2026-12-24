@@ -5,9 +5,16 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 ## Current version
 
 - Source: [src/RobloxFPSOptimizer.client.lua](src/RobloxFPSOptimizer.client.lua)
-- Version: **V12 — Android / Delta-oriented client-side optimizer**
+- Version: **V13 — compact Android / Delta-oriented client-side optimizer**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
+
+## V13 changes
+
+- Redesigns the touch panel into a shorter, narrower layout with combined metric rows and smaller spacing.
+- Adds a hide control in the panel header. Hiding the panel does not stop the optimizer or its background work.
+- Leaves a small **FPS OPEN** floating button on screen while hidden; tapping it restores the full panel.
+- Keeps the compact controls for Boost, Auto, Graphics Mode, Clean Visuals, and Restore.
 
 ## V12 changes
 
@@ -58,7 +65,7 @@ Statistics can be unavailable or behave differently across Roblox versions and e
 
 This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
 
-V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
 Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. This version has not been represented as device-tested.
 
