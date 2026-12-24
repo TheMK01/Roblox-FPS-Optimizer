@@ -178,32 +178,3 @@ Cleaning visuals hides cosmetic effects and clears supported texture references 
 ## Safety
 
 Delta is an unofficial third-party executor. Use it at your own risk and consider Roblox's rules and account-policy implications. This project does not provide anti-cheat bypasses or server-side exploits.
-
-
-## Standalone Map Teleporter V1
-
-A separate client-side Luau utility for experiences that expose map spawn points.
-
-- Scans Workspace for SpawnLocation objects and parts with recognizable spawn/teleport names.
-- Shows discovered destinations in a compact, touch-friendly GUI.
-- Tap a destination to request local character movement; use Rescan after streamed content appears.
-- The panel can be hidden and reopened, and dragged by its title bar.
-- This is a separate utility; it does not modify or replace the FPS Optimizer.
-
-### Run with Delta
-
-Raw source:
-
-```text
-https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/scripts/MapTeleporter.client.lua
-```
-
-Load command:
-
-```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/scripts/MapTeleporter.client.lua"))()
-```
-
-### Limitations
-
-This script only discovers recognizable spawn points in the current client's Workspace. Games may use custom map systems, hide spawn locations, or stream maps in later; use Rescan after the map loads. It cannot reliably infer every map from arbitrary geometry. Character CFrame changes are client-side and may be rejected or corrected by the server. Moving between different Roblox PlaceIds or servers requires the experience's supported server-side TeleportService flow; this script does not bypass that restriction. Use only where custom client scripts are permitted.
