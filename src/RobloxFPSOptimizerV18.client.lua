@@ -539,7 +539,19 @@ connect(RunService.Heartbeat, function(dt)
         if camera and #CullParts > 0 then
             local processed = 0
             while processed < Config.CullBatchSize and #CullParts > 0 do
-                if CullIndex > #CullParts then CullIndex = 1 end
+                if CullIndex > #CullParts then
+                    local compacted = {}
+                    for _, existing in ipairs(CullParts) do
+                        if existing and existing.Parent then
+                            compacted[#compacted + 1] = existing
+                        elseif existing then
+                            CullPartSet[existing] = nil
+                        end
+                    end
+                    CullParts = compacted
+                    CullIndex = 1
+                    if #CullParts == 0 then break end
+                end
                 local part = CullParts[CullIndex]
                 CullIndex += 1
                 if part and part.Parent then
