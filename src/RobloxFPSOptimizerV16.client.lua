@@ -1,0 +1,711 @@
+-- ROBLOX FPS OPTIMIZER V16
+-- ANDROID / DELTA CLIENT-SIDE VISUAL OPTIMIZER
+-- V16: maximum reversible cosmetic-effect, motion-effect, and texture suppression.
+-- Local visual changes only. No server manipulation, network changes, or overclocking.
+
+local VERSION = "V16"
+
+if _G.FPS_V16_CLEANUP then pcall(_G.FPS_V16_CLEANUP) end
+if _G.FPS_V15_CLEANUP then pcall(_G.FPS_V15_CLEANUP) end
+if _G.FPS_V14_CLEANUP then pcall(_G.FPS_V14_CLEANUP) end
+if _G.FPS_V13_CLEANUP then pcall(_G.FPS_V13_CLEANUP) end
+if _G.FPS_V12_CLEANUP then pcall(_G.FPS_V12_CLEANUP) end
+if _G.FPS_V11_CLEANUP then pcall(_G.FPS_V11_CLEANUP) end
+-- Clean up a previous V10 session when upgrading in-place.
+if _G.FPS_V10_CLEANUP then pcall(_G.FPS_V10_CLEANUP) end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local Stats = game:GetService("Stats")
+local UserInputService = game:GetService("UserInputService")
+
+local Player = Players.LocalPlayer
+if not Player then warn("[FPS V14] LocalPlayer unavailable."); return end
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+local Config = {
+    Enabled = true,
+    Auto = true,
+    LowFPS = 30,
+    TargetFPS = 50,
+    SampleInterval = 1,
+    Cooldown = 8,
+    BatchSize = 35,
+    BatchBudget = 0.0025,
+    PauseFrameTime = 33.3,
+    Shadows = true,
+    Particles = true,
+    PostEffects = true,
+    SimplifyMaterials = true,
+    HideTextures = true,
+    RemoveAllTextureMaps = true,
+    ReduceMotion = true,
+    DisableVisualEffects = true,
+    CleanVisuals = true,
+    SmartCleaner = true,
+    OptimizeTerrain = true,
+    GraphicsLevel = 1
+}
+
+local Data = {
+    FPS = 0, AverageFPS = 0, FrameTime = 0, AverageFrameTime = 0,
+    P95FrameTime = 0, Memory = -1, Ping = -1, Mode = "EXTREME",
+    Status = "STARTING", Changed = 0, Scanned = 0, Queue = 0
+}
+
+local Original = setmetatable({}, {__mode = "k"})
+local Tracked = setmetatable({}, {__mode = "k"})
+local Pending = setmetatable({}, {__mode = "k"})
+local Connections = {}
+local Running, ScanRunning = true, false
+local LastSwitch = 0
+local Frames, Elapsed, GuiElapsed = 0, 0, 0
+local FpsSamples, FrameSamples = {}, {}
+local FpsSampleIndex, FrameSampleIndex = 0, 0
+local Queue, QueueHead, QueueTail = {}, 1, 0
+
+local function connect(signal, callback)
+    local ok, connection = pcall(function() return signal:Connect(callback) end)
+    if ok and connection then
+        table.insert(Connections, connection)
+        return connection
+    end
+    return nil
+end
+
+local function save(obj, property)
+    local values = Original[obj]
+    if not values then values = {}; Original[obj] = values end
+    if values[property] == nil then
+        local ok, value = pcall(function() return obj[property] end)
+        if ok then values[property] = value end
+    end
+end
+
+local function apply(obj, property, value)
+    local ok, current = pcall(function() return obj[property] end)
+    if not ok or current == value then return end
+    save(obj, property)
+    local success = pcall(function() obj[property] = value end)
+    if success then Data.Changed += 1 end
+end
+
+local function restore(obj, property)
+    local values = Original[obj]
+    if not values or values[property] == nil then return end
+    pcall(function() obj[property] = values[property] end)
+end
+
+local function restoreAll()
+    for obj, properties in pairs(Original) do
+        for property, value in pairs(properties) do
+            pcall(function() obj[property] = value end)
+        end
+    end
+    Original = setmetatable({}, {__mode = "k"})
+    Data.Changed = 0
+end
+
+local function optimizeObject(obj)
+    if not Config.Enabled or not obj or not obj.Parent then return end
+    local tier = Config.GraphicsLevel
+
+    if obj:IsA("BasePart") then
+        if Config.Shadows and tier <= 2 then
+            apply(obj, "CastShadow", false)
+        else
+            restore(obj, "CastShadow")
+        end
+
+        if Config.SimplifyMaterials and tier == 1 then
+            apply(obj, "Material", Enum.Material.Plastic)
+            apply(obj, "Reflectance", 0)
+        else
+            restore(obj, "Material")
+            restore(obj, "Reflectance")
+        end
+    end
+
+    if obj:IsA("MeshPart") then
+        if tier == 1 then
+            apply(obj, "RenderFidelity", Enum.RenderFidelity.Performance)
+        else
+            restore(obj, "RenderFidelity")
+        end
+    end
+
+    -- Maximum reversible visual-effect removal. Disable render-only effects,
+    -- but never destroy instances or disable scripts/gameplay systems.
+    local effect = obj:IsA("ParticleEmitter") or obj:IsA("Trail")
+        or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire")
+        or obj:IsA("Sparkles") or obj:IsA("PostEffect")
+        or obj:IsA("Highlight")
+    if effect then
+        if Config.DisableVisualEffects and Config.CleanVisuals then
+            apply(obj, "Enabled", false)
+        else
+            restore(obj, "Enabled")
+        end
+    end
+
+    -- Keep light sources active so lighting can still communicate gameplay state.
+    if obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
+        if Config.SmartCleaner and Config.CleanVisuals then
+            apply(obj, "Shadows", false)
+        else
+            restore(obj, "Shadows")
+        end
+    end
+
+    -- Hide decal/texture instances without deleting them.
+    if obj:IsA("Decal") or obj:IsA("Texture") then
+        if Config.HideTextures and Config.CleanVisuals then
+            apply(obj, "Transparency", 1)
+        else
+            restore(obj, "Transparency")
+        end
+    end
+
+    -- Remove texture maps from surface appearances and mesh objects locally.
+    if obj:IsA("SurfaceAppearance") and Config.RemoveAllTextureMaps then
+        local maps = {"ColorMap", "MetalnessMap", "NormalMap", "RoughnessMap"}
+        for i = 1, #maps do
+            local property = maps[i]
+            if Config.CleanVisuals then apply(obj, property, "") else restore(obj, property) end
+        end
+    end
+    if obj:IsA("MeshPart") and Config.RemoveAllTextureMaps then
+        if Config.CleanVisuals then apply(obj, "TextureID", "") else restore(obj, "TextureID") end
+    end
+    if obj:IsA("SpecialMesh") and Config.RemoveAllTextureMaps then
+        if Config.CleanVisuals then apply(obj, "TextureId", "") else restore(obj, "TextureId") end
+    end
+
+    -- Skybox images are texture assets too; blank each face reversibly.
+    if obj:IsA("Sky") and Config.RemoveAllTextureMaps then
+        local skyMaps = {"SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SunTextureId", "MoonTextureId"}
+        for i = 1, #skyMaps do
+            local property = skyMaps[i]
+            if Config.CleanVisuals then apply(obj, property, "") else restore(obj, property) end
+        end
+    end
+
+    -- Stop decorative video playback; this does not affect game scripts or audio.
+    if obj:IsA("VideoFrame") then
+        if Config.ReduceMotion and Config.CleanVisuals then
+            apply(obj, "Playing", false)
+        else
+            restore(obj, "Playing")
+        end
+    end
+end
+
+local function optimizeGlobalSettings()
+    if not Config.Enabled then return end
+    if Config.Shadows and Config.GraphicsLevel <= 2 then
+        apply(Lighting, "GlobalShadows", false)
+    else
+        restore(Lighting, "GlobalShadows")
+    end
+
+    local terrain = Workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        if Config.OptimizeTerrain and Config.CleanVisuals then
+            apply(terrain, "Decoration", false)
+            apply(terrain, "WaterWaveSize", 0)
+            apply(terrain, "WaterWaveSpeed", 0)
+            apply(terrain, "WaterReflectance", 0)
+        else
+            restore(terrain, "Decoration")
+            restore(terrain, "WaterWaveSize")
+            restore(terrain, "WaterWaveSpeed")
+            restore(terrain, "WaterReflectance")
+        end
+        local clouds = terrain:FindFirstChildOfClass("Clouds")
+        if clouds then
+            if Config.CleanVisuals and Config.ReduceMotion then apply(clouds, "Enabled", false)
+            else restore(clouds, "Enabled") end
+        end
+    end
+
+    -- Flatten atmospheric post-processing while preserving the Atmosphere instance.
+    local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atmosphere then
+        if Config.CleanVisuals then
+            apply(atmosphere, "Density", 0)
+            apply(atmosphere, "Haze", 0)
+            apply(atmosphere, "Glare", 0)
+        else
+            restore(atmosphere, "Density")
+            restore(atmosphere, "Haze")
+            restore(atmosphere, "Glare")
+        end
+    end
+end
+
+local function enqueue(obj, force)
+    if not obj or Pending[obj] then return end
+    if not force and Tracked[obj] then return end
+    Pending[obj] = true
+    QueueTail += 1
+    Queue[QueueTail] = obj
+end
+
+local function enqueueTracked()
+    for obj in pairs(Tracked) do
+        if obj and obj.Parent then enqueue(obj, true) end
+    end
+end
+
+local function compactQueue()
+    if QueueHead > 500 and QueueHead > QueueTail / 2 then
+        local fresh = {}
+        for i = QueueHead, QueueTail do
+            fresh[#fresh + 1] = Queue[i]
+        end
+        Queue, QueueHead, QueueTail = fresh, 1, #fresh
+    elseif QueueHead > QueueTail then
+        Queue, QueueHead, QueueTail = {}, 1, 0
+    end
+end
+
+local function startWorker()
+    if ScanRunning or not Running then return end
+    ScanRunning = true
+    task.spawn(function()
+        while Running and QueueHead <= QueueTail do
+            if not Config.Enabled then
+                task.wait(0.1)
+            else
+                -- Back off when the client is already missing frames. This keeps
+                -- background scanning from competing aggressively with rendering.
+                if Data.FrameTime >= Config.PauseFrameTime then
+                    task.wait(0.12)
+                end
+                local frameMs = Data.FrameTime
+                local batchSize = Config.BatchSize
+                local batchBudget = Config.BatchBudget
+                if frameMs >= 25 then
+                    batchSize, batchBudget = 8, 0.0008
+                elseif frameMs >= 18 then
+                    batchSize, batchBudget = 16, 0.0015
+                end
+                local started = os.clock()
+                local processed = 0
+                while QueueHead <= QueueTail
+                    and processed < batchSize
+                    and (os.clock() - started) < batchBudget do
+                    local obj = Queue[QueueHead]
+                    Queue[QueueHead] = nil
+                    QueueHead += 1
+                    Pending[obj] = nil
+
+                    if obj and obj.Parent then
+                        local ok, err = pcall(function()
+                            optimizeObject(obj)
+                            Tracked[obj] = true
+                            local children = obj:GetChildren()
+                            for i = 1, #children do enqueue(children[i], false) end
+                        end)
+                        if not ok then
+                            -- A single unsupported object must not abort the scan.
+                        end
+                        Data.Scanned += 1
+                    end
+                    processed += 1
+                end
+                Data.Queue = math.max(0, QueueTail - QueueHead + 1)
+                compactQueue()
+                if processed == 0 then task.wait(0.05) else task.wait() end
+            end
+        end
+        ScanRunning = false
+        Data.Queue = 0
+    end)
+end
+
+local function beginScan()
+    if not Running or not Config.Enabled then return end
+    enqueue(Workspace, false)
+    enqueue(Lighting, false)
+    enqueueTracked()
+    optimizeGlobalSettings()
+    startWorker()
+end
+
+connect(Workspace.DescendantAdded, function(obj)
+    if Config.Enabled then enqueue(obj, false); startWorker() end
+end)
+connect(Lighting.DescendantAdded, function(obj)
+    if Config.Enabled then enqueue(obj, false); startWorker() end
+end)
+
+local QualityService, OriginalQuality
+pcall(function()
+    QualityService = UserSettings():GetService("UserGameSettings")
+    OriginalQuality = QualityService.SavedQualityLevel
+end)
+
+local function setQuality(level)
+    if not QualityService then return end
+    pcall(function()
+        QualityService.SavedQualityLevel =
+            Enum.SavedQualitySetting["QualityLevel" .. tostring(level)]
+    end)
+end
+
+local function setTier(tier)
+    if not Config.Enabled then return end
+    tier = math.clamp(math.floor(tier), 1, 3)
+    Config.GraphicsLevel = tier
+    Data.Mode = ({[1] = "EXTREME", [2] = "BALANCED", [3] = "QUALITY"})[tier]
+    setQuality(tier)
+    optimizeGlobalSettings()
+    enqueueTracked()
+    startWorker()
+end
+
+local function getMemory()
+    local ok, value = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
+    if ok and type(value) == "number" then return value end
+    return -1
+end
+
+local function getPing()
+    local ok, value = pcall(function()
+        return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    if ok and type(value) == "number" then return value end
+    return -1
+end
+
+local function average(values)
+    if #values == 0 then return 0 end
+    local sum = 0
+    for i = 1, #values do sum += values[i] end
+    return sum / #values
+end
+
+local function percentile95(values)
+    if #values == 0 then return 0 end
+    local sorted = table.clone(values)
+    table.sort(sorted)
+    return sorted[math.max(1, math.ceil(#sorted * 0.95))]
+end
+
+connect(RunService.RenderStepped, function(dt)
+    if not Running then return end
+    Frames += 1
+    Elapsed += dt
+    Data.FrameTime = dt * 1000
+    FrameSampleIndex = FrameSampleIndex % 60 + 1
+    FrameSamples[FrameSampleIndex] = Data.FrameTime
+
+    if Elapsed >= Config.SampleInterval then
+        Data.FPS = math.floor(Frames / Elapsed + 0.5)
+        FpsSampleIndex = FpsSampleIndex % 10 + 1
+        FpsSamples[FpsSampleIndex] = Data.FPS
+        Data.AverageFPS = math.floor(average(FpsSamples) + 0.5)
+        Data.AverageFrameTime = average(FrameSamples)
+        Data.P95FrameTime = percentile95(FrameSamples)
+        Frames, Elapsed = 0, 0
+        Data.Memory, Data.Ping = getMemory(), getPing()
+
+        if Config.Enabled and Config.Auto then
+            local now = os.clock()
+            if now - LastSwitch >= Config.Cooldown then
+                if Data.AverageFPS < Config.LowFPS and Config.GraphicsLevel ~= 1 then
+                    setTier(1); LastSwitch = now
+                elseif Data.AverageFPS < Config.TargetFPS and Config.GraphicsLevel == 3 then
+                    setTier(2); LastSwitch = now
+                end
+            end
+        end
+
+        if Data.AverageFPS < 25 or Data.P95FrameTime > 50 then
+            Data.Status = "HIGH FRAME DROPS"
+        elseif Data.AverageFPS < 45 then
+            Data.Status = "MODERATE"
+        else
+            Data.Status = "STABLE"
+        end
+    end
+end)
+
+local oldGui = PlayerGui:FindFirstChild("FPS_V16_GUI")
+if oldGui then oldGui:Destroy() end
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "FPS_V16_GUI"
+GUI.ResetOnSpawn = false
+GUI.DisplayOrder = 999
+GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+GUI.Parent = PlayerGui
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.fromOffset(286, 348)
+Main.Position = UDim2.new(0, 12, 0.2, 0)
+Main.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Parent = GUI
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
+
+local UIScale = Instance.new("UIScale")
+UIScale.Parent = Main
+local function updateScale()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    local width = camera.ViewportSize.X
+    UIScale.Scale = math.clamp(width / 390, 0.78, 1)
+end
+updateScale()
+if Workspace.CurrentCamera then
+    connect(Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), updateScale)
+end
+
+local function makeLabel(text, y, height, size)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -20, 0, height or 22)
+    label.Position = UDim2.fromOffset(10, y)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = size or 12
+    label.Text = text
+    label.Parent = Main
+    return label
+end
+
+local Header = makeLabel("FPS OPTIMIZER V16  [DRAG]", 6, 26, 13)
+local FPSLabel = makeLabel("FPS: -- | AVG: --", 36, 20, 11)
+local FrameLabel = makeLabel("FRAME: -- | AVG: -- | P95: --", 57, 20, 10)
+local ResourceLabel = makeLabel("MEM: -- | PING: --", 78, 20, 11)
+local ModeLabel = makeLabel("MODE: EXTREME | STATUS: STARTING", 99, 20, 10)
+local ChangesLabel = makeLabel("CHANGES: 0 | SCANNED: 0 | QUEUE: 0", 120, 20, 10)
+
+local function makeButton(text, y, color)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, -20, 0, 34)
+    button.Position = UDim2.fromOffset(10, y)
+    button.BackgroundColor3 = color
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.Font = Enum.Font.GothamBold
+    button.TextSize = 13
+    button.Text = text
+    button.AutoButtonColor = true
+    button.Parent = Main
+    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
+    return button
+end
+
+local BoostButton = makeButton("BOOST: ON", 153, Color3.fromRGB(25, 145, 85))
+local AutoButton = makeButton("AUTO: ON", 190, Color3.fromRGB(45, 95, 165))
+local ModeButton = makeButton("GRAPHICS MODE", 227, Color3.fromRGB(95, 80, 160))
+local CleanButton = makeButton("CLEAN VISUALS: ON", 264, Color3.fromRGB(35, 125, 125))
+local RestoreButton = makeButton("RESTORE SETTINGS", 301, Color3.fromRGB(125, 75, 55))
+
+-- Hide the full panel without stopping optimization. A small reopen control stays visible.
+local HideButton = Instance.new("TextButton")
+HideButton.Name = "HidePanel"
+HideButton.Size = UDim2.fromOffset(28, 24)
+HideButton.Position = UDim2.new(1, -36, 0, 7)
+HideButton.BackgroundColor3 = Color3.fromRGB(65, 70, 85)
+HideButton.TextColor3 = Color3.new(1, 1, 1)
+HideButton.Font = Enum.Font.GothamBold
+HideButton.TextSize = 16
+HideButton.Text = "—"
+HideButton.Parent = Main
+Instance.new("UICorner", HideButton).CornerRadius = UDim.new(0, 6)
+
+local ShowButton = Instance.new("TextButton")
+ShowButton.Name = "ShowPanel"
+ShowButton.Size = UDim2.fromOffset(46, 42)
+ShowButton.Position = UDim2.new(0, 12, 0.2, 0)
+ShowButton.BackgroundColor3 = Color3.fromRGB(25, 145, 85)
+ShowButton.TextColor3 = Color3.new(1, 1, 1)
+ShowButton.Font = Enum.Font.GothamBold
+ShowButton.TextSize = 12
+ShowButton.Text = "FPS\nOPEN"
+ShowButton.Visible = false
+ShowButton.Active = true
+ShowButton.Parent = GUI
+Instance.new("UICorner", ShowButton).CornerRadius = UDim.new(0, 9)
+
+connect(HideButton.Activated, function()
+    Main.Visible = false
+    ShowButton.Visible = true
+end)
+
+-- The floating reopen button can be repositioned by touch or mouse drag.
+local showDragging, showDragInput, showDragStart, showStartPosition = false, nil, nil, nil
+local showMoved, suppressShowClick = false, false
+connect(ShowButton.InputBegan, function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        showDragging = true
+        showMoved = false
+        showDragInput = input
+        showDragStart = input.Position
+        showStartPosition = ShowButton.Position
+    end
+end)
+connect(UserInputService.InputChanged, function(input)
+    if not showDragging then return end
+    if input == showDragInput or input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - showDragStart
+        if math.abs(delta.X) + math.abs(delta.Y) > 8 then showMoved = true end
+        local camera = Workspace.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+        local maxX = math.max(0, viewport.X - ShowButton.AbsoluteSize.X)
+        local maxY = math.max(0, viewport.Y - ShowButton.AbsoluteSize.Y)
+        local x = math.clamp(showStartPosition.X.Offset + delta.X, 0, maxX)
+        local y = math.clamp(showStartPosition.Y.Offset + delta.Y, 0, maxY)
+        ShowButton.Position = UDim2.fromOffset(x, y)
+    end
+end)
+connect(UserInputService.InputEnded, function(input)
+    if showDragging and (input == showDragInput
+        or input.UserInputType == Enum.UserInputType.MouseButton1) then
+        showDragging = false
+        suppressShowClick = showMoved
+        showDragInput = nil
+    end
+end)
+connect(ShowButton.Activated, function()
+    if suppressShowClick then
+        suppressShowClick = false
+        return
+    end
+    Main.Visible = true
+    ShowButton.Visible = false
+end)
+
+connect(BoostButton.Activated, function()
+    Config.Enabled = not Config.Enabled
+    if Config.Enabled then
+        BoostButton.Text = "BOOST: ON"
+        BoostButton.BackgroundColor3 = Color3.fromRGB(25, 145, 85)
+        Data.Status = "OPTIMIZING"
+        beginScan()
+    else
+        restoreAll()
+        if QualityService and OriginalQuality then
+            pcall(function() QualityService.SavedQualityLevel = OriginalQuality end)
+        end
+        BoostButton.Text = "BOOST: OFF"
+        BoostButton.BackgroundColor3 = Color3.fromRGB(165, 50, 50)
+        Data.Status = "RESTORED"
+    end
+end)
+
+connect(AutoButton.Activated, function()
+    Config.Auto = not Config.Auto
+    AutoButton.Text = Config.Auto and "AUTO: ON" or "AUTO: OFF"
+    AutoButton.BackgroundColor3 = Config.Auto
+        and Color3.fromRGB(45, 95, 165) or Color3.fromRGB(90, 90, 90)
+end)
+
+connect(ModeButton.Activated, function()
+    Config.Auto = false
+    AutoButton.Text = "AUTO: OFF"
+    AutoButton.BackgroundColor3 = Color3.fromRGB(90, 90, 90)
+    if Config.Enabled then setTier(Config.GraphicsLevel % 3 + 1) end
+end)
+
+connect(CleanButton.Activated, function()
+    Config.CleanVisuals = not Config.CleanVisuals
+    CleanButton.Text = Config.CleanVisuals and "CLEAN VISUALS: ON" or "CLEAN VISUALS: OFF"
+    CleanButton.BackgroundColor3 = Config.CleanVisuals
+        and Color3.fromRGB(35, 125, 125) or Color3.fromRGB(90, 90, 90)
+    if Config.Enabled then
+        optimizeGlobalSettings()
+        enqueueTracked()
+        startWorker()
+    end
+end)
+
+connect(RestoreButton.Activated, function()
+    restoreAll()
+    if QualityService and OriginalQuality then
+        pcall(function() QualityService.SavedQualityLevel = OriginalQuality end)
+    end
+    Config.Enabled = false
+    BoostButton.Text = "BOOST: OFF"
+    BoostButton.BackgroundColor3 = Color3.fromRGB(165, 50, 50)
+    Data.Status = "RESTORED"
+end)
+
+connect(RunService.Heartbeat, function(dt)
+    GuiElapsed += dt
+    if GuiElapsed < 0.35 then return end
+    GuiElapsed = 0
+    if not GUI.Parent then return end
+    FPSLabel.Text = string.format("FPS: %d | AVG: %d", Data.FPS, Data.AverageFPS)
+    FrameLabel.Text = string.format("FRAME: %.1f | AVG: %.1f | P95: %.1f ms",
+        Data.FrameTime, Data.AverageFrameTime, Data.P95FrameTime)
+    ResourceLabel.Text = (Data.Memory >= 0 and string.format("MEM: %.0f MB", Data.Memory) or "MEM: N/A")
+        .. " | " .. (Data.Ping >= 0 and string.format("PING: %.0f ms", Data.Ping) or "PING: N/A")
+    ModeLabel.Text = "MODE: " .. Data.Mode .. " | " .. Data.Status
+    ChangesLabel.Text = string.format("CHANGES: %d | SCANNED: %d | QUEUE: %d",
+        Data.Changed, Data.Scanned, Data.Queue)
+end)
+
+-- Drag from the title area only so touch input on buttons remains reliable.
+local dragging, dragStart, startPosition = false, nil, nil
+connect(Header.InputBegan, function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPosition = Main.Position
+    end
+end)
+connect(UserInputService.InputChanged, function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        local delta = input.Position - dragStart
+        Main.Position = UDim2.new(startPosition.X.Scale,
+            startPosition.X.Offset + delta.X, startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y)
+    end
+end)
+connect(UserInputService.InputEnded, function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+local function cleanup()
+    if not Running then return end
+    Running = false
+    Config.Enabled = false
+    restoreAll()
+    if QualityService and OriginalQuality then
+        pcall(function() QualityService.SavedQualityLevel = OriginalQuality end)
+    end
+    for _, connection in ipairs(Connections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    Connections = {}
+    if GUI and GUI.Parent then GUI:Destroy() end
+    if _G.FPS_V16_CLEANUP == cleanup then _G.FPS_V16_CLEANUP = nil end
+end
+
+_G.FPS_V16_CLEANUP = cleanup
+connect(GUI.Destroying, cleanup)
+Data.Status = "OPTIMIZING"
+beginScan()
+
+print("================================")
+print(" ROBLOX FPS OPTIMIZER V16")
+print(" ANDROID / DELTA CLIENT")
+print(" MAX VISUAL + TEXTURE CLEANER")
+print(" REVERSIBLE SMART VISUAL CLEANER")
+print(" REVERSIBLE VISUAL CLEANUP")
+print(" INITIALIZED")
+print("================================")
