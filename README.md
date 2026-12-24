@@ -5,10 +5,10 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 ## Current version
 
 - Source: [src/RobloxFPSOptimizer.client.lua](src/RobloxFPSOptimizer.client.lua)
-- Version: V9 — Delta / Android client-side optimizer
+- Version: V10 — Delta / Android client-side optimizer
 - Target: Android; compatibility with third-party executors is not guaranteed.
 
-## V9 features
+## V10 features
 
 - Live FPS, average FPS, frame-time, memory, and ping display where supported.
 - Adaptive mode that reduces visual load when measured FPS is low.
