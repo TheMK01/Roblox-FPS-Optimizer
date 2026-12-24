@@ -4,10 +4,19 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 
 ## Current version
 
-- Source: [src/RobloxFPSOptimizerV16.client.lua](src/RobloxFPSOptimizerV16.client.lua)
-- Version: **V16 — maximum reversible visual and texture cleaner**
+- Source: [src/RobloxFPSOptimizerV17.client.lua](src/RobloxFPSOptimizerV17.client.lua)
+- Version: **V17 — continuous effect, texture, and animation suppression**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
+
+## V17 changes
+
+- Fixes a critical V16 scan bug: Workspace and Lighting are service roots without a Parent, so the previous worker could discard the initial root scan. V17 queues their children directly and traverses the existing world.
+- Adds live suppression for newly inserted descendants through Workspace and Lighting descendant events.
+- Hides image-based UI assets (ImageLabel / ImageButton) and clears supported ParticleEmitter, Trail, and Beam texture references locally.
+- Stops currently playing Animator tracks and repeats the check periodically to catch animations restarted by game scripts.
+- Applies cleanup to newly discovered Clouds and Atmosphere instances as well as the initial scene.
+- Keeps all changes client-side and best-effort reversible where the relevant property can be restored. No map parts or gameplay instances are destroyed.
 
 ## V16 changes
 
@@ -91,11 +100,11 @@ Statistics can be unavailable or behave differently across Roblox versions and e
 
 This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
 
-V16 builds on V15 with maximum reversible local visual-effect and texture suppression. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+V17 fixes the initial scene traversal and adds repeated cleanup for restarted skeletal animations, image-based UI, and textures on supported effects. V16 introduced the first broad reversible visual-effect and texture cleaner. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
 Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. This version has not been represented as device-tested.
 
-Cleaning visuals hides cosmetic effects and clears supported texture references locally; it does not permanently delete game content from Roblox servers. Some games may recreate effects or textures, use custom rendering, or depend on visual effects to communicate gameplay state. Character animations and core gameplay motion are intentionally not disabled. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
+Cleaning visuals hides cosmetic effects and clears supported texture references locally; it does not permanently delete game content from Roblox servers. Some games may recreate effects or textures, use custom rendering, or depend on visual effects to communicate gameplay state. V17 stops playing skeletal animation tracks on discovered Animators. This can also remove character locomotion, combat, emote, and other gameplay animations; use Restore Settings or turn Clean Visuals off to attempt restoration, although a stopped animation may need the game to play it again. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
 
 ## Safety
 
