@@ -5,7 +5,7 @@
 
 local VERSION = "V25"
 
-if _G.FPS_V25_CLEANUP then pcall(_G.FPS_V25_CLEANUP) end
+if _G.FPS_V24_CLEANUP then pcall(_G.FPS_V24_CLEANUP) end
 if _G.FPS_V23_CLEANUP then pcall(_G.FPS_V23_CLEANUP) end
 
 if _G.FPS_V22_CLEANUP then pcall(_G.FPS_V22_CLEANUP) end
