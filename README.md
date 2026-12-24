@@ -74,13 +74,13 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 Raw source:
 
 ```text
-https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV16.client.lua
+https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV17.client.lua
 ```
 
 Load command:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV16.client.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV17.client.lua"))()
 ```
 
 Run only in experiences where custom client scripts are permitted.
@@ -102,9 +102,9 @@ This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU,
 
 V17 fixes the initial scene traversal and adds repeated cleanup for restarted skeletal animations, image-based UI, and textures on supported effects. V16 introduced the first broad reversible visual-effect and texture cleaner. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
-Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. This version has not been represented as device-tested.
+Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. V17 has not been tested on a physical Android device or verified in Delta.
 
-Cleaning visuals hides cosmetic effects and clears supported texture references locally; it does not permanently delete game content from Roblox servers. Some games may recreate effects or textures, use custom rendering, or depend on visual effects to communicate gameplay state. V17 stops playing skeletal animation tracks on discovered Animators. This can also remove character locomotion, combat, emote, and other gameplay animations; use Restore Settings or turn Clean Visuals off to attempt restoration, although a stopped animation may need the game to play it again. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
+Cleaning visuals hides cosmetic effects and clears supported texture references locally; it does not permanently delete game content from Roblox servers. Some games may recreate effects or textures, use custom rendering, or depend on visual effects to communicate gameplay state. V17 also stops active skeletal animation tracks on discovered Animators; this can suppress character movement, combat, emote, and other gameplay animations. A stopped track cannot always be resumed by restoring properties; the game may need to play it again. V17 stops playing skeletal animation tracks on discovered Animators. This can also remove character locomotion, combat, emote, and other gameplay animations; use Restore Settings or turn Clean Visuals off to attempt restoration, although a stopped animation may need the game to play it again. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
 
 ## Safety
 
