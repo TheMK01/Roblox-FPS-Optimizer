@@ -1,9 +1,10 @@
--- ROBLOX FPS OPTIMIZER V9
+-- ROBLOX FPS OPTIMIZER V10
 -- DELTA / ANDROID CLIENT-SIDE VISUAL OPTIMIZER
+-- V10: smaller scan batches to reduce optimization-time frame spikes.
 -- Local visual changes only. No server, network, or hardware overclocking.
 
-if _G.FPS_V9_CLEANUP then
-    pcall(_G.FPS_V9_CLEANUP)
+if _G.FPS_V10_CLEANUP then
+    pcall(_G.FPS_V10_CLEANUP)
 end
 
 local Players = game:GetService("Players")
@@ -15,7 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Player = Players.LocalPlayer
 if not Player then
-    warn("[FPS V9] LocalPlayer unavailable.")
+    warn("[FPS V10] LocalPlayer unavailable.")
     return
 end
 
@@ -28,7 +29,7 @@ local Config = {
     TargetFPS = 50,
     SampleInterval = 1,
     Cooldown = 6,
-    BatchSize = 120,
+    BatchSize = 60,
     Shadows = true,
     Particles = true,
     PostEffects = true,
@@ -224,7 +225,7 @@ local function scanWorld()
                     Data.Scanned += 1
                 end
                 index = finish + 1
-                task.wait()
+                task.wait(0.03)
             end
             if Config.Enabled and Running then
                 optimizeLighting()
@@ -232,7 +233,7 @@ local function scanWorld()
         end)
 
         if not ok then
-            warn("[FPS V9] Scan warning: " .. tostring(err))
+            warn("[FPS V10] Scan warning: " .. tostring(err))
         end
         ScanRunning = false
     end)
@@ -338,11 +339,11 @@ connect(RunService.RenderStepped, function(dt)
     end
 end)
 
-local old = PlayerGui:FindFirstChild("FPS_V9_GUI")
+local old = PlayerGui:FindFirstChild("FPS_V10_GUI")
 if old then old:Destroy() end
 
 local GUI = Instance.new("ScreenGui")
-GUI.Name = "FPS_V9_GUI"
+GUI.Name = "FPS_V10_GUI"
 GUI.ResetOnSpawn = false
 GUI.DisplayOrder = 999
 GUI.Parent = PlayerGui
@@ -371,7 +372,7 @@ local function makeLabel(text, y, height)
     return label
 end
 
-makeLabel("ROBLOX FPS OPTIMIZER V9", 8, 28)
+makeLabel("ROBLOX FPS OPTIMIZER V10", 8, 28)
 local FPSLabel = makeLabel("FPS: --", 40)
 local AverageLabel = makeLabel("AVG FPS: --", 64)
 local FrameLabel = makeLabel("FRAME TIME: --", 88)
@@ -507,19 +508,19 @@ local function cleanup()
     if GUI and GUI.Parent then
         GUI:Destroy()
     end
-    if _G.FPS_V9_CLEANUP == cleanup then
-        _G.FPS_V9_CLEANUP = nil
+    if _G.FPS_V10_CLEANUP == cleanup then
+        _G.FPS_V10_CLEANUP = nil
     end
 end
 
-_G.FPS_V9_CLEANUP = cleanup
+_G.FPS_V10_CLEANUP = cleanup
 connect(GUI.Destroying, cleanup)
 
 Data.Status = "OPTIMIZING"
 scanWorld()
 
 print("================================")
-print(" ROBLOX FPS OPTIMIZER V9")
+print(" ROBLOX FPS OPTIMIZER V10")
 print(" DELTA / ANDROID CLIENT")
 print(" LOCAL VISUAL OPTIMIZATION")
 print(" INITIALIZED")
