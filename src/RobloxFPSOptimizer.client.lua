@@ -1,11 +1,12 @@
--- ROBLOX FPS OPTIMIZER V13
+-- ROBLOX FPS OPTIMIZER V14
 -- ANDROID / DELTA CLIENT-SIDE VISUAL OPTIMIZER
--- V13: compact touch UI with hide/show controls; retains V12 reversible cleanup and V11 scan/telemetry.
+-- V14: draggable reopen control and reversible smart visual classification; retains compact V13 UI.
 -- Local visual changes only. No server manipulation, network changes, or overclocking.
 
-local VERSION = "V13"
-local CLEANUP_KEY = "_G.FPS_V13_CLEANUP"
+local VERSION = "V14"
+local CLEANUP_KEY = "_G.FPS_V14_CLEANUP"
 
+if _G.FPS_V14_CLEANUP then pcall(_G.FPS_V14_CLEANUP) end
 if _G.FPS_V13_CLEANUP then pcall(_G.FPS_V13_CLEANUP) end
 if _G.FPS_V12_CLEANUP then pcall(_G.FPS_V12_CLEANUP) end
 if _G.FPS_V11_CLEANUP then pcall(_G.FPS_V11_CLEANUP) end
@@ -20,7 +21,7 @@ local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 
 local Player = Players.LocalPlayer
-if not Player then warn("[FPS V13] LocalPlayer unavailable."); return end
+if not Player then warn("[FPS V14] LocalPlayer unavailable."); return end
 local PlayerGui = Player:WaitForChild("PlayerGui")
 
 local Config = {
@@ -38,6 +39,7 @@ local Config = {
     SimplifyMaterials = true,
     HideTextures = true,
     CleanVisuals = true,
+    SmartCleaner = true,
     OptimizeTerrain = true,
     GraphicsLevel = 1
 }
@@ -144,6 +146,16 @@ local function optimizeObject(obj)
             apply(obj, "Enabled", false)
         else
             restore(obj, "Enabled")
+        end
+    end
+
+    -- Smart Cleaner: keep local lights working, but remove their shadow-map cost.
+    -- This is reversible and avoids disabling lights that may communicate gameplay state.
+    if obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
+        if Config.SmartCleaner and Config.CleanVisuals then
+            apply(obj, "Shadows", false)
+        else
+            restore(obj, "Shadows")
         end
     end
 
@@ -356,10 +368,10 @@ connect(RunService.RenderStepped, function(dt)
     end
 end)
 
-local oldGui = PlayerGui:FindFirstChild("FPS_V13_GUI")
+local oldGui = PlayerGui:FindFirstChild("FPS_V14_GUI")
 if oldGui then oldGui:Destroy() end
 local GUI = Instance.new("ScreenGui")
-GUI.Name = "FPS_V13_GUI"
+GUI.Name = "FPS_V14_GUI"
 GUI.ResetOnSpawn = false
 GUI.DisplayOrder = 999
 GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -402,7 +414,7 @@ local function makeLabel(text, y, height, size)
     return label
 end
 
-local Header = makeLabel("FPS OPTIMIZER V13  [DRAG]", 6, 26, 13)
+local Header = makeLabel("FPS OPTIMIZER V14  [DRAG]", 6, 26, 13)
 local FPSLabel = makeLabel("FPS: -- | AVG: --", 36, 20, 11)
 local FrameLabel = makeLabel("FRAME: -- | AVG: -- | P95: --", 57, 20, 10)
 local ResourceLabel = makeLabel("MEM: -- | PING: --", 78, 20, 11)
@@ -453,6 +465,7 @@ ShowButton.Font = Enum.Font.GothamBold
 ShowButton.TextSize = 12
 ShowButton.Text = "FPS\nOPEN"
 ShowButton.Visible = false
+ShowButton.Active = true
 ShowButton.Parent = GUI
 Instance.new("UICorner", ShowButton).CornerRadius = UDim.new(0, 9)
 
@@ -460,7 +473,47 @@ connect(HideButton.Activated, function()
     Main.Visible = false
     ShowButton.Visible = true
 end)
+
+-- The floating reopen button can be repositioned by touch or mouse drag.
+local showDragging, showDragInput, showDragStart, showStartPosition = false, nil, nil, nil
+local showMoved, suppressShowClick = false, false
+connect(ShowButton.InputBegan, function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        showDragging = true
+        showMoved = false
+        showDragInput = input
+        showDragStart = input.Position
+        showStartPosition = ShowButton.Position
+    end
+end)
+connect(UserInputService.InputChanged, function(input)
+    if not showDragging then return end
+    if input == showDragInput or input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - showDragStart
+        if math.abs(delta.X) + math.abs(delta.Y) > 8 then showMoved = true end
+        local camera = Workspace.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+        local maxX = math.max(0, viewport.X - ShowButton.AbsoluteSize.X)
+        local maxY = math.max(0, viewport.Y - ShowButton.AbsoluteSize.Y)
+        local x = math.clamp(showStartPosition.X.Offset + delta.X, 0, maxX)
+        local y = math.clamp(showStartPosition.Y.Offset + delta.Y, 0, maxY)
+        ShowButton.Position = UDim2.fromOffset(x, y)
+    end
+end)
+connect(UserInputService.InputEnded, function(input)
+    if showDragging and (input == showDragInput
+        or input.UserInputType == Enum.UserInputType.MouseButton1) then
+        showDragging = false
+        suppressShowClick = showMoved
+        showDragInput = nil
+    end
+end)
 connect(ShowButton.Activated, function()
+    if suppressShowClick then
+        suppressShowClick = false
+        return
+    end
     Main.Visible = true
     ShowButton.Visible = false
 end)
@@ -525,7 +578,6 @@ connect(RunService.Heartbeat, function(dt)
     if GuiElapsed < 0.35 then return end
     GuiElapsed = 0
     if not GUI.Parent then return end
-    FPSLabel.Text = "FPS: " .. tostring(Data.FPS)
     FPSLabel.Text = string.format("FPS: %d | AVG: %d", Data.FPS, Data.AverageFPS)
     FrameLabel.Text = string.format("FRAME: %.1f | AVG: %.1f | P95: %.1f ms",
         Data.FrameTime, Data.AverageFrameTime, Data.P95FrameTime)
@@ -575,18 +627,19 @@ local function cleanup()
     end
     Connections = {}
     if GUI and GUI.Parent then GUI:Destroy() end
-    if _G.FPS_V13_CLEANUP == cleanup then _G.FPS_V13_CLEANUP = nil end
+    if _G.FPS_V14_CLEANUP == cleanup then _G.FPS_V14_CLEANUP = nil end
 end
 
-_G.FPS_V13_CLEANUP = cleanup
+_G.FPS_V14_CLEANUP = cleanup
 connect(GUI.Destroying, cleanup)
 Data.Status = "OPTIMIZING"
 beginScan()
 
 print("================================")
-print(" ROBLOX FPS OPTIMIZER V13")
+print(" ROBLOX FPS OPTIMIZER V14")
 print(" ANDROID / DELTA CLIENT")
-print(" COMPACT HIDE/SHOW TOUCH UI")
+print(" COMPACT UI + DRAGGABLE REOPEN BUTTON")
+print(" REVERSIBLE SMART VISUAL CLEANER")
 print(" REVERSIBLE VISUAL CLEANUP")
 print(" INITIALIZED")
 print("================================")
