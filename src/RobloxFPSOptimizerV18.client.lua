@@ -175,8 +175,16 @@ end
 
 local function cullOffscreenPart(part, camera)
     if not part or not part.Parent or not part:IsA("BasePart") then return end
-    if isGameplayObject(part) or hasVegetationName(part) then
+    if isGameplayObject(part) or not part.Anchored then
         restore(part, "LocalTransparencyModifier")
+        return
+    end
+    if hasVegetationName(part) then
+        if Config.Enabled and Config.CleanVisuals and Config.RemoveVegetation then
+            apply(part, "LocalTransparencyModifier", 1)
+        else
+            restore(part, "LocalTransparencyModifier")
+        end
         return
     end
     if not Config.Enabled or not Config.CleanVisuals or not Config.CullOffscreen then
