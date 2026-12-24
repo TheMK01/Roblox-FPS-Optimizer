@@ -11,7 +11,10 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 
 ## V12 changes
 
-- Adds a **CLEAN VISUALS** switch that aggressively hides cosmetic clutter locally: particles, trails, beams, smoke, fire, sparkles, post-processing effects, decals, and textures.\n- Cosmetic changes are reversible: the script records original properties and restores them when cleaning is switched off or Restore is pressed.\n- Does not destroy map parts, terrain, character parts, tools, prompts, scripts, or gameplay objects. This avoids breaking game mechanics and other players.\n- Replaces the full `Workspace:GetDescendants()` snapshot with incremental tree traversal using `GetChildren()`.
+- Adds a **CLEAN VISUALS** switch that aggressively hides cosmetic clutter locally: particles, trails, beams, smoke, fire, sparkles, post-processing effects, decals, and textures.
+- Cosmetic changes are reversible: the script records original properties and restores them when cleaning is switched off or Restore is pressed.
+- Does not destroy map parts, terrain, character parts, tools, prompts, scripts, or gameplay objects. This avoids breaking game mechanics and other players.
+- Replaces the full `Workspace:GetDescendants()` snapshot with incremental tree traversal using `GetChildren()`.
 - Processes a bounded number of objects per batch and yields between batches to reduce scan-related frame spikes.
 - Queues newly added Workspace and Lighting descendants rather than processing them immediately in the event callback.
 - Avoids rescanning all Lighting descendants every time graphics mode changes.
@@ -21,7 +24,8 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 - Adds queue depth and scanned-object counters to help diagnose optimization progress.
 - Keeps EXTREME / BALANCED / QUALITY modes, adaptive mode, shadows, particles, post effects, materials, textures, terrain settings, and local graphics-quality adjustment.
 - Adds a dedicated restore button and cleanup of connections, GUI, local visual properties, and graphics quality.
-- Makes the panel scale for narrower screens and limits dragging to the title area to avoid interfering with touch controls.\n- Adds a dedicated Clean Visuals toggle to switch cosmetic cleanup on and off without disabling the whole optimizer.
+- Makes the panel scale for narrower screens and limits dragging to the title area to avoid interfering with touch controls.
+- Adds a dedicated Clean Visuals toggle to switch cosmetic cleanup on and off without disabling the whole optimizer.
 
 ## Run with Delta
 
