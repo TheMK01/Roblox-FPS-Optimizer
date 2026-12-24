@@ -22,6 +22,7 @@ local old = PlayerGui:FindFirstChild(GUI_NAME)
 if old then old:Destroy() end
 
 local connections = {}
+local buttonConnections = {}
 local running = true
 local entries = {}
 
@@ -173,6 +174,10 @@ Padding.PaddingRight = UDim.new(0, 6)
 Padding.Parent = List
 
 local function clearButtons()
+    for _, c in ipairs(buttonConnections) do
+        pcall(function() c:Disconnect() end)
+    end
+    table.clear(buttonConnections)
     for _, child in ipairs(List:GetChildren()) do
         if child:IsA("TextButton") then child:Destroy() end
     end
@@ -221,9 +226,9 @@ local function refreshList()
         button.Parent = List
         Instance.new("UICorner", button).CornerRadius = UDim.new(0, 6)
 
-        connect(button.Activated, function()
+        table.insert(buttonConnections, button.Activated:Connect(function()
             teleportTo(entry.target)
-        end)
+        end))
     end
 
     Status.Text = count > 0
@@ -296,7 +301,11 @@ local function cleanup()
     for _, c in ipairs(connections) do
         pcall(function() c:Disconnect() end)
     end
+    for _, c in ipairs(buttonConnections) do
+        pcall(function() c:Disconnect() end)
+    end
     table.clear(connections)
+    table.clear(buttonConnections)
     if GUI and GUI.Parent then GUI:Destroy() end
     if _G.MAP_TELEPORTER_V1_CLEANUP == cleanup then
         _G.MAP_TELEPORTER_V1_CLEANUP = nil
