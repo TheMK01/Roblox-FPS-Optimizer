@@ -4,10 +4,21 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 
 ## Current version
 
-- Source: [src/RobloxFPSOptimizerV15.client.lua](src/RobloxFPSOptimizerV15.client.lua)
-- Version: **V15 — adaptive Android client-side visual optimizer**
+- Source: [src/RobloxFPSOptimizerV16.client.lua](src/RobloxFPSOptimizerV16.client.lua)
+- Version: **V16 — maximum reversible visual and texture cleaner**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
+
+## V16 changes
+
+- Disables local render-only effects: particle emitters, trails, beams, smoke, fire, sparkles, post-processing effects, and highlights.
+- Hides Decal and Texture instances by setting transparency to 1; it does not delete instances.
+- Clears local texture maps from SurfaceAppearance, MeshPart, SpecialMesh, and Sky assets, with original values recorded for restoration.
+- Reduces decorative motion by stopping VideoFrame playback, disabling terrain clouds, and setting terrain water waves to zero.
+- Removes atmospheric haze, glare, and density locally while preserving the Atmosphere instance.
+- Keeps light sources active but disables their shadows, preserving gameplay-relevant lighting cues.
+- All changes are local and reversible through Clean Visuals OFF, Boost OFF, or Restore Settings where Roblox permits the original properties to be restored.
+- Preserves the V15 adaptive scan worker, circular telemetry, compact touch UI, draggable FPS OPEN button, and V15 cleanup on upgrade.
 
 ## V15 changes
 
@@ -54,13 +65,13 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 Raw source:
 
 ```text
-https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV15.client.lua
+https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV16.client.lua
 ```
 
 Load command:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV15.client.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV16.client.lua"))()
 ```
 
 Run only in experiences where custom client scripts are permitted.
@@ -80,11 +91,11 @@ Statistics can be unavailable or behave differently across Roblox versions and e
 
 This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
 
-V15 retains the V14 compact panel and draggable reopen control, replaces rolling sample-array shifts with circular buffers, and reduces background scan work dynamically when frame times rise. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+V16 builds on V15 with maximum reversible local visual-effect and texture suppression. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
 Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. This version has not been represented as device-tested.
 
-Cleaning visuals hides cosmetic effects and textures locally; it does not permanently delete game content from Roblox servers. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
+Cleaning visuals hides cosmetic effects and clears supported texture references locally; it does not permanently delete game content from Roblox servers. Some games may recreate effects or textures, use custom rendering, or depend on visual effects to communicate gameplay state. Character animations and core gameplay motion are intentionally not disabled. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
 
 ## Safety
 
