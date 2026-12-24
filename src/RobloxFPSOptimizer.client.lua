@@ -1,11 +1,12 @@
--- ROBLOX FPS OPTIMIZER V12
+-- ROBLOX FPS OPTIMIZER V13
 -- ANDROID / DELTA CLIENT-SIDE VISUAL OPTIMIZER
--- V12: reversible local visual cleanup for cosmetic clutter, plus V11 scan/telemetry improvements.
+-- V13: compact touch UI with hide/show controls; retains V12 reversible cleanup and V11 scan/telemetry.
 -- Local visual changes only. No server manipulation, network changes, or overclocking.
 
-local VERSION = "V12"
-local CLEANUP_KEY = "_G.FPS_V12_CLEANUP"
+local VERSION = "V13"
+local CLEANUP_KEY = "_G.FPS_V13_CLEANUP"
 
+if _G.FPS_V13_CLEANUP then pcall(_G.FPS_V13_CLEANUP) end
 if _G.FPS_V12_CLEANUP then pcall(_G.FPS_V12_CLEANUP) end
 if _G.FPS_V11_CLEANUP then pcall(_G.FPS_V11_CLEANUP) end
 -- Clean up a previous V10 session when upgrading in-place.
@@ -19,7 +20,7 @@ local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 
 local Player = Players.LocalPlayer
-if not Player then warn("[FPS V12] LocalPlayer unavailable."); return end
+if not Player then warn("[FPS V13] LocalPlayer unavailable."); return end
 local PlayerGui = Player:WaitForChild("PlayerGui")
 
 local Config = {
@@ -355,10 +356,10 @@ connect(RunService.RenderStepped, function(dt)
     end
 end)
 
-local oldGui = PlayerGui:FindFirstChild("FPS_V12_GUI")
+local oldGui = PlayerGui:FindFirstChild("FPS_V13_GUI")
 if oldGui then oldGui:Destroy() end
 local GUI = Instance.new("ScreenGui")
-GUI.Name = "FPS_V12_GUI"
+GUI.Name = "FPS_V13_GUI"
 GUI.ResetOnSpawn = false
 GUI.DisplayOrder = 999
 GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -366,7 +367,7 @@ GUI.Parent = PlayerGui
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.fromOffset(300, 480)
+Main.Size = UDim2.fromOffset(286, 348)
 Main.Position = UDim2.new(0, 12, 0.2, 0)
 Main.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
 Main.BorderSizePixel = 0
@@ -401,17 +402,12 @@ local function makeLabel(text, y, height, size)
     return label
 end
 
-local Header = makeLabel("ROBLOX FPS OPTIMIZER V12  [DRAG]", 8, 28, 13)
-local FPSLabel = makeLabel("FPS: --", 42)
-local AverageLabel = makeLabel("AVG FPS: --", 65)
-local FrameLabel = makeLabel("FRAME: -- | AVG: --", 88)
-local P95Label = makeLabel("P95 FRAME: --", 111)
-local MemoryLabel = makeLabel("MEMORY: --", 134)
-local PingLabel = makeLabel("PING: --", 157)
-local ModeLabel = makeLabel("MODE: EXTREME", 180)
-local StatusLabel = makeLabel("STATUS: STARTING", 203)
-local ChangesLabel = makeLabel("APPLIED CHANGES: 0", 226)
-local ScanLabel = makeLabel("SCANNED: 0 | QUEUE: 0", 249)
+local Header = makeLabel("FPS OPTIMIZER V13  [DRAG]", 6, 26, 13)
+local FPSLabel = makeLabel("FPS: -- | AVG: --", 36, 20, 11)
+local FrameLabel = makeLabel("FRAME: -- | AVG: -- | P95: --", 57, 20, 10)
+local ResourceLabel = makeLabel("MEM: -- | PING: --", 78, 20, 11)
+local ModeLabel = makeLabel("MODE: EXTREME | STATUS: STARTING", 99, 20, 10)
+local ChangesLabel = makeLabel("CHANGES: 0 | SCANNED: 0 | QUEUE: 0", 120, 20, 10)
 
 local function makeButton(text, y, color)
     local button = Instance.new("TextButton")
@@ -428,11 +424,46 @@ local function makeButton(text, y, color)
     return button
 end
 
-local BoostButton = makeButton("BOOST: ON", 280, Color3.fromRGB(25, 145, 85))
-local AutoButton = makeButton("AUTO: ON", 320, Color3.fromRGB(45, 95, 165))
-local ModeButton = makeButton("CHANGE GRAPHICS MODE", 360, Color3.fromRGB(95, 80, 160))
-local CleanButton = makeButton("CLEAN VISUALS: ON", 400, Color3.fromRGB(35, 125, 125))
-local RestoreButton = makeButton("RESTORE VISUAL SETTINGS", 440, Color3.fromRGB(125, 75, 55))
+local BoostButton = makeButton("BOOST: ON", 153, Color3.fromRGB(25, 145, 85))
+local AutoButton = makeButton("AUTO: ON", 190, Color3.fromRGB(45, 95, 165))
+local ModeButton = makeButton("GRAPHICS MODE", 227, Color3.fromRGB(95, 80, 160))
+local CleanButton = makeButton("CLEAN VISUALS: ON", 264, Color3.fromRGB(35, 125, 125))
+local RestoreButton = makeButton("RESTORE SETTINGS", 301, Color3.fromRGB(125, 75, 55))
+
+-- Hide the full panel without stopping optimization. A small reopen control stays visible.
+local HideButton = Instance.new("TextButton")
+HideButton.Name = "HidePanel"
+HideButton.Size = UDim2.fromOffset(28, 24)
+HideButton.Position = UDim2.new(1, -36, 0, 7)
+HideButton.BackgroundColor3 = Color3.fromRGB(65, 70, 85)
+HideButton.TextColor3 = Color3.new(1, 1, 1)
+HideButton.Font = Enum.Font.GothamBold
+HideButton.TextSize = 16
+HideButton.Text = "—"
+HideButton.Parent = Main
+Instance.new("UICorner", HideButton).CornerRadius = UDim.new(0, 6)
+
+local ShowButton = Instance.new("TextButton")
+ShowButton.Name = "ShowPanel"
+ShowButton.Size = UDim2.fromOffset(46, 42)
+ShowButton.Position = UDim2.new(0, 12, 0.2, 0)
+ShowButton.BackgroundColor3 = Color3.fromRGB(25, 145, 85)
+ShowButton.TextColor3 = Color3.new(1, 1, 1)
+ShowButton.Font = Enum.Font.GothamBold
+ShowButton.TextSize = 12
+ShowButton.Text = "FPS\nOPEN"
+ShowButton.Visible = false
+ShowButton.Parent = GUI
+Instance.new("UICorner", ShowButton).CornerRadius = UDim.new(0, 9)
+
+connect(HideButton.Activated, function()
+    Main.Visible = false
+    ShowButton.Visible = true
+end)
+connect(ShowButton.Activated, function()
+    Main.Visible = true
+    ShowButton.Visible = false
+end)
 
 connect(BoostButton.Activated, function()
     Config.Enabled = not Config.Enabled
@@ -495,18 +526,14 @@ connect(RunService.Heartbeat, function(dt)
     GuiElapsed = 0
     if not GUI.Parent then return end
     FPSLabel.Text = "FPS: " .. tostring(Data.FPS)
-    AverageLabel.Text = "AVG FPS: " .. tostring(Data.AverageFPS)
-    FrameLabel.Text = string.format("FRAME: %.1f | AVG: %.1f ms",
-        Data.FrameTime, Data.AverageFrameTime)
-    P95Label.Text = string.format("P95 FRAME: %.1f ms", Data.P95FrameTime)
-    MemoryLabel.Text = Data.Memory >= 0
-        and string.format("MEMORY: %.1f MB", Data.Memory) or "MEMORY: N/A"
-    PingLabel.Text = Data.Ping >= 0
-        and string.format("PING: %.0f ms", Data.Ping) or "PING: N/A"
-    ModeLabel.Text = "MODE: " .. Data.Mode
-    StatusLabel.Text = "STATUS: " .. Data.Status
-    ChangesLabel.Text = "APPLIED CHANGES: " .. tostring(Data.Changed)
-    ScanLabel.Text = string.format("SCANNED: %d | QUEUE: %d", Data.Scanned, Data.Queue)
+    FPSLabel.Text = string.format("FPS: %d | AVG: %d", Data.FPS, Data.AverageFPS)
+    FrameLabel.Text = string.format("FRAME: %.1f | AVG: %.1f | P95: %.1f ms",
+        Data.FrameTime, Data.AverageFrameTime, Data.P95FrameTime)
+    ResourceLabel.Text = (Data.Memory >= 0 and string.format("MEM: %.0f MB", Data.Memory) or "MEM: N/A")
+        .. " | " .. (Data.Ping >= 0 and string.format("PING: %.0f ms", Data.Ping) or "PING: N/A")
+    ModeLabel.Text = "MODE: " .. Data.Mode .. " | " .. Data.Status
+    ChangesLabel.Text = string.format("CHANGES: %d | SCANNED: %d | QUEUE: %d",
+        Data.Changed, Data.Scanned, Data.Queue)
 end)
 
 -- Drag from the title area only so touch input on buttons remains reliable.
@@ -548,17 +575,18 @@ local function cleanup()
     end
     Connections = {}
     if GUI and GUI.Parent then GUI:Destroy() end
-    if _G.FPS_V12_CLEANUP == cleanup then _G.FPS_V12_CLEANUP = nil end
+    if _G.FPS_V13_CLEANUP == cleanup then _G.FPS_V13_CLEANUP = nil end
 end
 
-_G.FPS_V12_CLEANUP = cleanup
+_G.FPS_V13_CLEANUP = cleanup
 connect(GUI.Destroying, cleanup)
 Data.Status = "OPTIMIZING"
 beginScan()
 
 print("================================")
-print(" ROBLOX FPS OPTIMIZER V12")
+print(" ROBLOX FPS OPTIMIZER V13")
 print(" ANDROID / DELTA CLIENT")
+print(" COMPACT HIDE/SHOW TOUCH UI")
 print(" REVERSIBLE VISUAL CLEANUP")
 print(" INITIALIZED")
 print("================================")
