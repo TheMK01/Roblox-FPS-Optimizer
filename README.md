@@ -5,24 +5,33 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 ## Current version
 
 - Source: [src/RobloxFPSOptimizer.client.lua](src/RobloxFPSOptimizer.client.lua)
-- Version: V10 — Delta / Android client-side optimizer
-- Target: Android; compatibility with third-party executors is not guaranteed.
+- Version: **V11 — Android / Delta-oriented client-side optimizer**
+- Author: TheMK01
+- Target: Android. Third-party executor compatibility is not guaranteed.
 
-## V10 features
+## V11 changes
 
-- Live FPS, average FPS, frame-time, memory, and ping display where supported.
-- Adaptive mode that reduces visual load when measured FPS is low.
-- Manual EXTREME / BALANCED / QUALITY tiers.
-- Batched Workspace scanning to reduce startup spikes.
-- Optional client-side reduction of shadows, particles, trails, beams, post effects, textures, and material detail.
-- Terrain decoration and water-effect reductions where the corresponding properties are supported.
-- Applied-change and scanned-object counters to show whether optimization settings took effect.
-- Mobile-friendly panel with boost, auto, and graphics-mode controls.
-- Cleanup routine that attempts to restore modified local visual properties.
+- Replaces the full `Workspace:GetDescendants()` snapshot with incremental tree traversal using `GetChildren()`.
+- Processes a bounded number of objects per batch and yields between batches to reduce scan-related frame spikes.
+- Queues newly added Workspace and Lighting descendants rather than processing them immediately in the event callback.
+- Avoids rescanning all Lighting descendants every time graphics mode changes.
+- Reapplies changed graphics tiers through the background worker rather than a large synchronous loop.
+- Adds rolling average FPS, average frame time, and P95 frame time telemetry.
+- Keeps memory and network ping readings where Roblox exposes the relevant statistics.
+- Adds queue depth and scanned-object counters to help diagnose optimization progress.
+- Keeps EXTREME / BALANCED / QUALITY modes, adaptive mode, shadows, particles, post effects, materials, textures, terrain settings, and local graphics-quality adjustment.
+- Adds a dedicated restore button and cleanup of connections, GUI, local visual properties, and graphics quality.
+- Makes the panel scale for narrower screens and limits dragging to the title area to avoid interfering with touch controls.
 
 ## Run with Delta
 
-If you choose to use a third-party executor, the raw source URL is:
+Raw source:
+
+```text
+https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizer.client.lua
+```
+
+Load command:
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizer.client.lua"))()
@@ -30,11 +39,26 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Op
 
 Run only in experiences where custom client scripts are permitted.
 
-## Limitations
+## Metrics
 
-This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. The script uses protected property access for optional settings, but this is not a guarantee of executor compatibility.
+- **FPS / AVG FPS:** client frame rate and rolling average.
+- **FRAME / AVG:** most recent RenderStepped delta and rolling average frame time.
+- **P95 FRAME:** 95th-percentile frame time over the recent sample window; useful for spotting intermittent stutter.
+- **MEMORY:** value returned by Roblox's total-memory statistic when supported.
+- **PING:** server Data Ping statistic when supported.
+- **QUEUE / SCANNED:** incremental traversal progress, not a benchmark of rendering performance.
 
-Reducing textures and material detail can noticeably change the game's appearance. Turn Boost off to attempt to restore the original local visual properties.
+Statistics can be unavailable or behave differently across Roblox versions and executors. P95 is a client-side sample statistic, not a guarantee of hitch-free gameplay.
+
+## Limitations and expectations
+
+This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
+
+V11 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+
+Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. This version has not been represented as device-tested.
+
+Changing materials, textures, particles, shadows, and post effects changes local visuals. Use **BOOST: OFF** or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort.
 
 ## Safety
 
