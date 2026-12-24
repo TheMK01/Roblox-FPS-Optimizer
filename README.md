@@ -1,5 +1,12 @@
 # Roblox FPS Optimizer
 
+## V20 changes
+
+- Performs a bounded immediate optimization pass as soon as the script starts: up to 240 nearby BaseParts within 180 studs of the camera, plus supported descendants under those nearby parts.
+- Applies terrain and Lighting settings immediately, and performs cheap offscreen/distance checks during the startup pass without running a burst of occlusion raycasts.
+- Starts the incremental whole-world traversal afterward, skipping nearby objects already processed. The rest of the map is optimized in the background without requiring the player to walk around.
+- Uses a bounded overlap query instead of a synchronous full-map descendant scan to reduce startup freeze risk on large experiences.
+
 ## V19 changes
 
 - Adds conservative raycast occlusion culling: an anchored scenery part can be hidden when a solid anchored wall or Terrain blocks the camera-to-center ray.
@@ -13,8 +20,8 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 
 ## Current version
 
-- Source: [src/RobloxFPSOptimizerV19.client.lua](src/RobloxFPSOptimizerV19.client.lua)
-- Version: **V19 — vegetation, offscreen, and occlusion culling**
+- Source: [src/RobloxFPSOptimizerV20.client.lua](src/RobloxFPSOptimizerV20.client.lua)
+- Version: **V20 — immediate nearby optimization and background world scan**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
 
@@ -98,13 +105,13 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 Raw source:
 
 ```text
-https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV19.client.lua
+https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV20.client.lua
 ```
 
 Load command:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV19.client.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV20.client.lua"))()
 ```
 
 Run only in experiences where custom client scripts are permitted.
@@ -124,9 +131,9 @@ Statistics can be unavailable or behave differently across Roblox versions and e
 
 This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
 
-V19 adds conservative raycast occlusion checks for static scenery behind solid geometry. V18 adds local vegetation hiding and camera-frustum culling for offscreen scenery. V17 fixed initial scene traversal and added repeated cleanup for restarted skeletal animations, image-based UI, and textures on supported effects. V16 introduced the first broad reversible visual-effect and texture cleaner. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+V20 immediately applies optimization to nearby scenery and then scans the remaining world in the background. V19 adds conservative raycast occlusion checks for static scenery behind solid geometry. V18 adds local vegetation hiding and camera-frustum culling for offscreen scenery. V17 fixed initial scene traversal and added repeated cleanup for restarted skeletal animations, image-based UI, and textures on supported effects. V16 introduced the first broad reversible visual-effect and texture cleaner. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
-Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. V19 has not been tested on a physical Android device or verified in Delta.
+Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. V20 has not been tested on a physical Android device or verified in Delta.
 
 Cleaning visuals hides cosmetic effects and clears supported texture references locally; it does not permanently delete game content from Roblox servers. Some games may recreate effects or textures, use custom rendering, or depend on visual effects to communicate gameplay state. V17 also stops active skeletal animation tracks on discovered Animators; this can suppress character movement, combat, emote, and other gameplay animations. A stopped track cannot always be resumed by restoring properties; the game may need to play it again. V17 stops playing skeletal animation tracks on discovered Animators. This can also remove character locomotion, combat, emote, and other gameplay animations; use Restore Settings or turn Clean Visuals off to attempt restoration, although a stopped animation may need the game to play it again. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort. Offscreen culling only hides scenery outside the camera frustum; it does not perform full occlusion culling behind walls. It does not accelerate server/network map streaming or force the game to load map data faster. Map streaming and asset delivery remain controlled by Roblox and the experience.
 
