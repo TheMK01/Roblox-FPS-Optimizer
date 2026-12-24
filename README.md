@@ -5,9 +5,16 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 ## Current version
 
 - Source: [src/RobloxFPSOptimizer.client.lua](src/RobloxFPSOptimizer.client.lua)
-- Version: **V13 — compact Android / Delta-oriented client-side optimizer**
+- Version: **V14 — compact Android / Delta-oriented client-side optimizer**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
+
+## V14 changes
+
+- Makes the floating **FPS OPEN** reopen button draggable by touch or mouse. It stays within the visible screen bounds and can be moved away from important game controls.
+- Prevents a drag gesture from being treated as a tap, so moving the floating button does not accidentally reopen the panel.
+- Adds a Smart Cleaner classification for local point, spot, and surface lights: it disables only their shadow casting while Clean Visuals is enabled, preserving the lights themselves and their gameplay signaling.
+- Restores each light's original shadow setting when Clean Visuals is switched off or Restore is used. No instances are destroyed.
 
 ## V13 changes
 
@@ -65,7 +72,7 @@ Statistics can be unavailable or behave differently across Roblox versions and e
 
 This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
 
-V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+V14 keeps the compact V13 panel and adds a draggable reopen control. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
 Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. This version has not been represented as device-tested.
 
