@@ -1,5 +1,13 @@
 # Roblox FPS Optimizer
 
+## V23 changes
+
+- Coalesces `DescendantAdded` bursts by parent: one deferred direct-child enumeration per parent per scheduler turn replaces independent queue insertion for every streamed descendant.
+- Skips redundant enumeration when a pending ancestor will discover the same subtree, and still queues newly added children under already-tracked parents.
+- Fixes the V22 upgrade handoff so the V21 cleanup callback is actually invoked; V23 also explicitly cleans up V22 before starting.
+- Retains the V22 low-allocation startup pass, adaptive worker, reversible local-only visual changes, and separate V21/V22 source files.
+- This reduces optimizer-side event/queue overhead; it does not speed up Roblox-controlled asset downloads, server streaming, mesh decoding, or shader compilation.
+
 ## V22 changes
 
 - Removes synchronous `GetDescendants()` subtree snapshots from the immediate startup pass to avoid repeated large allocations on dense nearby structures.
@@ -42,8 +50,8 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 
 ## Current version
 
-- Source: [src/RobloxFPSOptimizerV22.client.lua](src/RobloxFPSOptimizerV22.client.lua)
-- Version: **V22 — low-allocation startup pass and adaptive streaming worker**
+- Source: [src/RobloxFPSOptimizerV23.client.lua](src/RobloxFPSOptimizerV23.client.lua)
+- Version: **V23 — coalesced streaming events and adaptive queue**
 - Author: TheMK01
 - Target: Android. Third-party executor compatibility is not guaranteed.
 
@@ -127,13 +135,13 @@ Client-side Luau visual optimizer intended for Roblox on Android.
 Raw source:
 
 ```text
-https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV22.client.lua
+https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV23.client.lua
 ```
 
 Load command:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV21.client.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/TheMK01/Roblox-FPS-Optimizer/main/src/RobloxFPSOptimizerV23.client.lua"))()
 ```
 
 Run only in experiences where custom client scripts are permitted.
@@ -153,9 +161,9 @@ Statistics can be unavailable or behave differently across Roblox versions and e
 
 This is a client-side visual optimizer. It cannot overclock the Android CPU/GPU, cool the device, fix server-side lag, improve network routing, or guarantee a specific FPS. Reducing visual effects may help on some experiences, but the actual gain depends on the game's content, device, thermal state, Roblox graphics settings, and current bottleneck.
 
-V22 removes expensive descendant snapshots from its synchronous startup pass and defers full traversal to the adaptive worker. V20 immediately applies optimization to nearby scenery and then scans the remaining world in the background. V19 adds conservative raycast occlusion checks for static scenery behind solid geometry. V18 adds local vegetation hiding and camera-frustum culling for offscreen scenery. V17 fixed initial scene traversal and added repeated cleanup for restarted skeletal animations, image-based UI, and textures on supported effects. V16 introduced the first broad reversible visual-effect and texture cleaner. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
+V23 coalesces streamed-descendant events by parent to reduce event-storm queue pressure and repairs the V21 cleanup handoff. V22 removes expensive descendant snapshots from its synchronous startup pass and defers full traversal to the adaptive worker. V20 immediately applies optimization to nearby scenery and then scans the remaining world in the background. V19 adds conservative raycast occlusion checks for static scenery behind solid geometry. V18 adds local vegetation hiding and camera-frustum culling for offscreen scenery. V17 fixed initial scene traversal and added repeated cleanup for restarted skeletal animations, image-based UI, and textures on supported effects. V16 introduced the first broad reversible visual-effect and texture cleaner. It hides textures and clears supported texture maps, disables cosmetic effects, and reduces decorative motion. V15 retains the V14 compact panel and draggable reopen control, circular telemetry buffers, and frame-load-aware scanning. These changes reduce optimizer overhead; they cannot guarantee higher game FPS. Smart Cleaner only changes local light-shadow settings reversibly; it does not delete objects or disable the lights. V13 keeps the V12 scan limits and reduces panel footprint; hiding the panel only hides the UI and does not stop optimization. V12 reduces the amount of work performed in one scan batch; it does not make a large world scan free. The traversal still consumes CPU and memory over time. The worker yields between batches, and newly added objects are queued.
 
-Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. V22 has not been tested on a physical Android device or verified in Delta.
+Some Roblox properties, statistics, and graphics-quality APIs may be unavailable, restricted, or changed by Roblox or the executor. Protected property access improves resilience but does not guarantee Delta compatibility. V23 has not been tested on a physical Android device or verified in Delta.
 
 Cleaning visuals hides cosmetic effects and clears supported texture references locally; it does not permanently delete game content from Roblox servers. Some games may recreate effects or textures, use custom rendering, or depend on visual effects to communicate gameplay state. V17 also stops active skeletal animation tracks on discovered Animators; this can suppress character movement, combat, emote, and other gameplay animations. A stopped track cannot always be resumed by restoring properties; the game may need to play it again. V17 stops playing skeletal animation tracks on discovered Animators. This can also remove character locomotion, combat, emote, and other gameplay animations; use Restore Settings or turn Clean Visuals off to attempt restoration, although a stopped animation may need the game to play it again. The optimizer deliberately does not destroy map geometry or gameplay-critical instances. Use **CLEAN VISUALS: OFF**, **BOOST: OFF**, or **RESTORE VISUAL SETTINGS** to attempt to restore values captured before modification. Roblox or the game may independently change properties while the optimizer is running, so restoration is best-effort. Offscreen culling only hides scenery outside the camera frustum; it does not perform full occlusion culling behind walls. It does not accelerate server/network map streaming or force the game to load map data faster. Map streaming and asset delivery remain controlled by Roblox and the experience.
 
