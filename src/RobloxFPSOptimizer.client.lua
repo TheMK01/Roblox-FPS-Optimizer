@@ -364,7 +364,7 @@ GUI.Parent = PlayerGui
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.fromOffset(300, 430)
+Main.Size = UDim2.fromOffset(300, 440)
 Main.Position = UDim2.new(0, 12, 0.2, 0)
 Main.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
 Main.BorderSizePixel = 0
