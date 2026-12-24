@@ -1,12 +1,12 @@
--- ROBLOX FPS OPTIMIZER V11
+-- ROBLOX FPS OPTIMIZER V12
 -- ANDROID / DELTA CLIENT-SIDE VISUAL OPTIMIZER
--- V11: incremental traversal, bounded scan work, improved telemetry and cleanup.
+-- V12: reversible local visual cleanup for cosmetic clutter, plus V11 scan/telemetry improvements.
 -- Local visual changes only. No server manipulation, network changes, or overclocking.
 
-local VERSION = "V11"
-local CLEANUP_KEY = "_G.FPS_V11_CLEANUP"
+local VERSION = "V12"
+local CLEANUP_KEY = "_G.FPS_V12_CLEANUP"
 
-if _G.FPS_V11_CLEANUP then pcall(_G.FPS_V11_CLEANUP) end
+if _G.FPS_V12_CLEANUP then pcall(_G.FPS_V12_CLEANUP) end
 -- Clean up a previous V10 session when upgrading in-place.
 if _G.FPS_V10_CLEANUP then pcall(_G.FPS_V10_CLEANUP) end
 
@@ -18,7 +18,7 @@ local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 
 local Player = Players.LocalPlayer
-if not Player then warn("[FPS V11] LocalPlayer unavailable."); return end
+if not Player then warn("[FPS V12] LocalPlayer unavailable."); return end
 local PlayerGui = Player:WaitForChild("PlayerGui")
 
 local Config = {
@@ -35,6 +35,7 @@ local Config = {
     PostEffects = true,
     SimplifyMaterials = true,
     HideTextures = true,
+    CleanVisuals = true,
     OptimizeTerrain = true,
     GraphicsLevel = 1
 }
@@ -129,7 +130,7 @@ local function optimizeObject(obj)
         or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire")
         or obj:IsA("Sparkles")
     if effect then
-        if Config.Particles and tier == 1 then
+        if Config.Particles and (Config.CleanVisuals or tier == 1) then
             apply(obj, "Enabled", false)
         else
             restore(obj, "Enabled")
@@ -137,7 +138,7 @@ local function optimizeObject(obj)
     end
 
     if obj:IsA("PostEffect") then
-        if Config.PostEffects and tier <= 2 then
+        if Config.PostEffects and (Config.CleanVisuals or tier <= 2) then
             apply(obj, "Enabled", false)
         else
             restore(obj, "Enabled")
@@ -145,7 +146,7 @@ local function optimizeObject(obj)
     end
 
     if obj:IsA("Decal") or obj:IsA("Texture") then
-        if Config.HideTextures and tier == 1 then
+        if Config.HideTextures and (Config.CleanVisuals or tier == 1) then
             apply(obj, "Transparency", 1)
         else
             restore(obj, "Transparency")
@@ -213,7 +214,7 @@ local function startWorker()
             else
                 local started = os.clock()
                 local processed = 0
-                while QueueHead <= #Queue
+                while QueueHead <= QueueTail
                     and processed < Config.BatchSize
                     and (os.clock() - started) < Config.BatchBudget do
                     local obj = Queue[QueueHead]
@@ -353,10 +354,10 @@ connect(RunService.RenderStepped, function(dt)
     end
 end)
 
-local oldGui = PlayerGui:FindFirstChild("FPS_V11_GUI")
+local oldGui = PlayerGui:FindFirstChild("FPS_V12_GUI")
 if oldGui then oldGui:Destroy() end
 local GUI = Instance.new("ScreenGui")
-GUI.Name = "FPS_V11_GUI"
+GUI.Name = "FPS_V12_GUI"
 GUI.ResetOnSpawn = false
 GUI.DisplayOrder = 999
 GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -364,7 +365,7 @@ GUI.Parent = PlayerGui
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.fromOffset(300, 440)
+Main.Size = UDim2.fromOffset(300, 480)
 Main.Position = UDim2.new(0, 12, 0.2, 0)
 Main.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
 Main.BorderSizePixel = 0
@@ -399,7 +400,7 @@ local function makeLabel(text, y, height, size)
     return label
 end
 
-local Header = makeLabel("ROBLOX FPS OPTIMIZER V11  [DRAG]", 8, 28, 13)
+local Header = makeLabel("ROBLOX FPS OPTIMIZER V12  [DRAG]", 8, 28, 13)
 local FPSLabel = makeLabel("FPS: --", 42)
 local AverageLabel = makeLabel("AVG FPS: --", 65)
 local FrameLabel = makeLabel("FRAME: -- | AVG: --", 88)
@@ -429,7 +430,8 @@ end
 local BoostButton = makeButton("BOOST: ON", 280, Color3.fromRGB(25, 145, 85))
 local AutoButton = makeButton("AUTO: ON", 320, Color3.fromRGB(45, 95, 165))
 local ModeButton = makeButton("CHANGE GRAPHICS MODE", 360, Color3.fromRGB(95, 80, 160))
-local RestoreButton = makeButton("RESTORE VISUAL SETTINGS", 400, Color3.fromRGB(125, 75, 55))
+local CleanButton = makeButton("CLEAN VISUALS: ON", 400, Color3.fromRGB(35, 125, 125))
+local RestoreButton = makeButton("RESTORE VISUAL SETTINGS", 440, Color3.fromRGB(125, 75, 55))
 
 connect(BoostButton.Activated, function()
     Config.Enabled = not Config.Enabled
@@ -461,6 +463,18 @@ connect(ModeButton.Activated, function()
     AutoButton.Text = "AUTO: OFF"
     AutoButton.BackgroundColor3 = Color3.fromRGB(90, 90, 90)
     if Config.Enabled then setTier(Config.GraphicsLevel % 3 + 1) end
+end)
+
+connect(CleanButton.Activated, function()
+    Config.CleanVisuals = not Config.CleanVisuals
+    CleanButton.Text = Config.CleanVisuals and "CLEAN VISUALS: ON" or "CLEAN VISUALS: OFF"
+    CleanButton.BackgroundColor3 = Config.CleanVisuals
+        and Color3.fromRGB(35, 125, 125) or Color3.fromRGB(90, 90, 90)
+    if Config.Enabled then
+        optimizeGlobalSettings()
+        enqueueTracked()
+        startWorker()
+    end
 end)
 
 connect(RestoreButton.Activated, function()
@@ -533,17 +547,17 @@ local function cleanup()
     end
     Connections = {}
     if GUI and GUI.Parent then GUI:Destroy() end
-    if _G.FPS_V11_CLEANUP == cleanup then _G.FPS_V11_CLEANUP = nil end
+    if _G.FPS_V12_CLEANUP == cleanup then _G.FPS_V12_CLEANUP = nil end
 end
 
-_G.FPS_V11_CLEANUP = cleanup
+_G.FPS_V12_CLEANUP = cleanup
 connect(GUI.Destroying, cleanup)
 Data.Status = "OPTIMIZING"
 beginScan()
 
 print("================================")
-print(" ROBLOX FPS OPTIMIZER V11")
+print(" ROBLOX FPS OPTIMIZER V12")
 print(" ANDROID / DELTA CLIENT")
-print(" INCREMENTAL SCAN ENGINE")
+print(" REVERSIBLE VISUAL CLEANUP")
 print(" INITIALIZED")
 print("================================")
